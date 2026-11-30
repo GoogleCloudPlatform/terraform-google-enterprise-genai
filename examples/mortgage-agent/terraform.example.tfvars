@@ -101,10 +101,6 @@ agent_gateway_name = "agent-gateway"
 # 10.0.0.0/24, 10.0.1.0/24, or 10.0.2.0/24 (Agent Gateway egress restrictions).
 agent_gateway_subnet_cidr = "10.20.0.0/28"
 
-# When true, allow traffic through the Agent Gateway if an authz extension
-# fails. Set false in production to fail-closed.
-agent_gateway_authz_fail_open = true
-
 # DNS peering: lets the gateway resolve customer-VPC private DNS zones so it
 # can reach upstream MCP servers by hostname. Each domain MUST end with a trailing dot. Set the whole var
 # to null to skip entirely.

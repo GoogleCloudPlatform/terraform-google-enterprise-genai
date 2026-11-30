@@ -402,7 +402,7 @@ variable "agent_gateway_subnet_cidr" {
 variable "agent_gateway_authz_fail_open" {
   description = "If true, allow traffic through the Agent Gateway when an authz extension call fails. Set false in production."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "agent_gateway_iap_iam_enforcement_mode" {
