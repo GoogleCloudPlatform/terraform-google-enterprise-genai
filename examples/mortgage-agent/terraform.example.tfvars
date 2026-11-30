@@ -36,7 +36,7 @@ terraform_service_account = "REPLACE_ME"
 # Public DNS zone domain (must end with a dot). Required only when tls_mode = "public_ca".
 # dns_zone_domain = "REPLACE_ME."
 
-# IAP Enforcement Mode ("DRY_RUN", "ENFORCED" or null)
+# IAP Enforcement Mode ("DRY_RUN" or null)
 agent_gateway_iap_iam_enforcement_mode = "DRY_RUN"
 
 # Optional: skip certificate generation and attach an existing Certificate Manager
