@@ -464,7 +464,8 @@ module "ml_logging" {
  *****************************************/
 
 module "ml_dns_vertex_ai" {
-  source = "../../modules/ml_dns_notebooks"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/ml_dns_notebooks"
+  version = "0.12.0"
 
   project_id                         = module.machine_learning_project.project_id
   private_service_connect_ip         = var.private_service_connect_ip
@@ -481,7 +482,8 @@ module "ml_dns_vertex_ai" {
  *****************************************/
 
 module "machine_learning_env" {
-  source = "../../modules/ml_env"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/ml_env"
+  version = "0.12.0"
 
   kms_project_id                   = module.kms_project.project_id
   machine_learning_project_id      = module.machine_learning_project.project_id
@@ -502,7 +504,8 @@ module "machine_learning_env" {
   Artifact Publish
  *****************************************/
 module "artifact_publish" {
-  source = "../../modules/publish_artifacts"
+  source = "GoogleCloudPlatform/enterprise-genai/google//modules/publish_artifacts"
+  version = "0.12.0"
 
   description                 = "Publish Artifacts for ML Projects"
   project_id                  = module.artifact_publish_project.project_id
@@ -534,7 +537,8 @@ module "artifact_publish" {
   Service Catalog
  *****************************************/
 module "service_catalog" {
-  source = "../../modules/service_catalog"
+  source = "GoogleCloudPlatform/enterprise-genai/google//modules/service_catalog"
+  version = "0.12.0"
 
   project_id                      = module.service_catalog_project.project_id
   project_name                    = module.service_catalog_project.project_name
@@ -568,7 +572,8 @@ data "google_netblock_ip_ranges" "iap_forwarders" {
 }
 
 module "service_control" {
-  source = "../../modules/service_controls"
+  source = "GoogleCloudPlatform/enterprise-genai/google//modules/service_controls"
+  version = "0.12.0"
 
   count = var.machine_learning_perimeter == "" ? 1 : 0
 
