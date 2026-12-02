@@ -347,7 +347,8 @@ locals {
  *****************************************/
 
 module "ml_organization_policies" {
-  source = "../../modules/ml_org_policies"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/ml_org_policies"
+  version = "0.12.0"
 
   org_id    = var.org_id
   folder_id = var.parent_folder
@@ -504,7 +505,7 @@ module "machine_learning_env" {
   Artifact Publish
  *****************************************/
 module "artifact_publish" {
-  source = "GoogleCloudPlatform/enterprise-genai/google//modules/publish_artifacts"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/publish_artifacts"
   version = "0.12.0"
 
   description                 = "Publish Artifacts for ML Projects"
@@ -537,7 +538,7 @@ module "artifact_publish" {
   Service Catalog
  *****************************************/
 module "service_catalog" {
-  source = "GoogleCloudPlatform/enterprise-genai/google//modules/service_catalog"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/service_catalog"
   version = "0.12.0"
 
   project_id                      = module.service_catalog_project.project_id
@@ -572,7 +573,7 @@ data "google_netblock_ip_ranges" "iap_forwarders" {
 }
 
 module "service_control" {
-  source = "GoogleCloudPlatform/enterprise-genai/google//modules/service_controls"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/service_controls"
   version = "0.12.0"
 
   count = var.machine_learning_perimeter == "" ? 1 : 0
