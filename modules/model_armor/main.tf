@@ -258,13 +258,3 @@ module "mcp_floor_setting" {
     google_project_iam_member.model_armor_floor_settings_admin,
   ]
 }
-
-resource "null_resource" "mcp_content_security" {
-  count = var.enable_model_armor && var.enable_mcp_floor_setting ? 1 : 0
-
-  provisioner "local-exec" {
-    command = "gcloud beta services mcp content-security add modelarmor.googleapis.com --project=${var.project_id}"
-  }
-
-  depends_on = [module.mcp_floor_setting]
-}
