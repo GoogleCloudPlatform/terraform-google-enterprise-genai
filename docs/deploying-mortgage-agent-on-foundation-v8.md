@@ -40,16 +40,16 @@ flowchart TD
     subgraph ServiceProject["GenAI Service Project (prj-p-bu1-genai-agent-xxxx)"]
         SPOKE["NCC VPC Spoke\n(spoke-mortgage-agent-vpc)"]
         VPC["Mortgage Agent VPC (gateway-vpc)\nPrimary: 10.0.0.0/20 | Proxy: 10.9.0.0/24\nPSC-I: 10.11.0.0/28 | Gateway: 10.20.0.0/28"]
-        
+
         AGW["Agent Gateway\n(Egress Mode + mTLS)"]
         IAP["IAP Service Extension\n(REQUEST_AUTHZ + CEL)"]
         MA["Model Armor Guardrails\n(CONTENT_AUTHZ + DLP)"]
-        
+
         ILB["Internal Application Load Balancer\n(Serverless NEGs + Google-Managed Cert)"]
         MCP["Cloud Run MCP Servers\n(legacy-dms, income-verification, corporate-email)"]
-        
+
         RE["Agent Runtime (Vertex AI Reasoning Engine)\n(ADK Agent + Agent Identity + PSC Interface)"]
-        
+
         SPOKE --> VPC
         VPC --> AGW
         AGW --> IAP
@@ -68,7 +68,8 @@ flowchart TD
     ServiceProject -.->|"Protected by"| VPCSC
 ```
 
-### Key Architectural Benefits:
+### Key Architectural Benefits
+
 1. **Zero-Trust Tool Egress**: Agents cannot call MCP tools directly. All tool interactions egress through Agent Gateway where Identity-Aware Proxy (IAP) enforces fine-grained IAM and CEL conditions per tool.
 2. **AI Content Guardrails**: Model Armor filters prompt injections, jailbreaks, and harmful content in real time, while DLP de-identification automatically redacts sensitive data (SSNs, PII) before responses reach the user or downstream systems.
 3. **Enterprise Connectivity via NCC**: Network Connectivity Center connects the agent VPC to on-premises resources, databases, and core enterprise services without non-transitive VPC peering limitations.
@@ -79,6 +80,7 @@ flowchart TD
 ## Prerequisites
 
 ### Code & Foundation Requirements
+
 - [terraform-example-foundation](https://github.com/terraform-google-modules/terraform-example-foundation) version `v8.0.0` (or `v7.0.0+`) deployed through at least step `4-projects` with `3-networks-hub-and-spoke`.
 - You must have the **Service Account User** (`roles/iam.serviceAccountUser`) role on the [Terraform Service Accounts](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#terraform-service-account) created in the Foundation [Seed Project](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#seed-project):
   - `sa-terraform-bootstrap@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
@@ -88,17 +90,22 @@ flowchart TD
 
 > [!TIP]
 > You can deploy the Terraform Example Foundation stages automatically using the built-in Go helper:
+>
 > ```bash
 > cd terraform-example-foundation/helpers/foundation-deployer
 > go run main.go -tfvars_file=global.tfvars -disable_prompt
 > ```
+>
 > To deploy only the `production` environment, set `production_only_deploy = true` in `global.tfvars`.
 
 ### Public DNS Domain (Required for Certificate Manager)
+
 The Internal Application Load Balancer uses a Google-managed regional certificate issued via Certificate Manager with DNS-01 authorization. You must own or control a public DNS domain (e.g., `mortgage.example.com` or `agent.example.com`).
 
 ### Software
+
 Install the following local dependencies:
+
 - [Google Cloud SDK](https://cloud.google.com/sdk/install) version 487.0.0 or later.
 - [Terraform](https://www.terraform.io/downloads.html) version 1.6 or later.
 - [Docker](https://docs.docker.com/engine/install/) to build MCP server container images.
@@ -109,6 +116,7 @@ Install the following local dependencies:
 - [jq](https://stedolan.github.io/jq/) version 1.6 or later.
 
 ### Cloud SDK Configuration
+
 Ensure Application Default Credentials (ADC) are configured:
 
 ```bash
@@ -121,6 +129,7 @@ gcloud auth application-default login
 ## Directory Layout and Workspace Setup
 
 For these instructions, we assume:
+
 - Every Foundation repository is on the `production` branch and `terraform init` has been executed in each directory.
 - The following folder layout exists in your local environment:
 
@@ -355,6 +364,7 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
 #### Option A: Deploy via Foundation CI/CD Pipeline (Recommended)
 
 1. **Trigger Plan**: Commit and push changes to the `plan` branch:
+
    ```bash
    cd gcp-projects
    git checkout -b plan || git checkout plan
@@ -364,6 +374,7 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
    ```
 
 2. **Trigger Apply**: Merge or push the changes to the `production` branch to execute `terraform apply`:
+
    ```bash
    git checkout production
    git merge plan
@@ -889,13 +900,16 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
 ### 5.2. Enforce IAP Authorization (Blocking Unauthorized Operations)
 
 1. While in `DRY_RUN`, test sending an email:
+
    ```text
    Can you send a summary of this to my email jane@example.com
    ```
+
    *(In DRY_RUN mode, this succeeds and is logged).*
 
 2. Switch IAP authorization to enforcing mode:
    Update `agent_gateway_iap_iam_enforcement_mode = null` in your Terraform configuration and re-apply:
+
    ```bash
    terraform apply -auto-approve
    ```
@@ -905,6 +919,7 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
 ### 5.3. Inspect Distributed Tracing & Observability
 
 In the Agent Platform Console Playground side-panel:
+
 - Open **Trace** to view OpenTelemetry spans across the agent, Agent Gateway, IAP `REQUEST_AUTHZ`, and Model Armor `CONTENT_AUTHZ`.
 - Open Cloud Logging / Log Analytics to query audit records and latency metrics.
 
