@@ -43,7 +43,8 @@ locals {
 }
 
 module "agent_observability" {
-  source = "../../modules/observability"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/observability"
+  version = "0.12.0"
 
   project_id       = var.project_id
   enable_logs_sink = var.enable_logs_sink
@@ -52,7 +53,8 @@ module "agent_observability" {
 }
 
 module "networking" {
-  source = "../../modules/networking"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/networking"
+  version = "0.12.0"
 
   project_id  = var.project_id
   region      = var.default_region
@@ -147,8 +149,9 @@ resource "google_storage_bucket_iam_member" "cloudbuild_service_agent" {
 # ==============================================================================
 
 module "certificates" {
-  count  = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
-  source = "../../modules/certificates"
+  count   = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/certificates"
+  version = "0.12.0"
 
   project_id      = var.project_id
   region          = var.default_region
@@ -161,8 +164,9 @@ module "certificates" {
 }
 
 module "dns" {
-  count  = var.tls_mode == "public_ca" && local.provided_mcp_ssl_certificate_id == null && var.dns_zone_domain != null ? 1 : 0
-  source = "../../modules/dns"
+  count   = var.tls_mode == "public_ca" && local.provided_mcp_ssl_certificate_id == null && var.dns_zone_domain != null ? 1 : 0
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/dns"
+  version = "0.12.0"
 
   project_id      = var.project_id
   dns_zone_domain = var.dns_zone_domain
@@ -175,8 +179,9 @@ module "dns" {
 }
 
 module "model_armor" {
-  count  = var.enable_model_armor ? 1 : 0
-  source = "../../modules/model_armor"
+  count   = var.enable_model_armor ? 1 : 0
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/model_armor"
+  version = "0.12.0"
 
   project_id = var.project_id
   region     = var.default_region
@@ -207,7 +212,8 @@ module "model_armor" {
 }
 
 module "agent_engine" {
-  source = "../../modules/agent_engine"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_engine"
+  version = "0.12.0"
 
   project_id     = var.project_id
   project_number = var.project_number
@@ -219,7 +225,8 @@ module "agent_engine" {
 }
 
 module "mcp_services" {
-  source = "../../modules/mcp_cloud_run"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/mcp_cloud_run"
+  version = "0.12.0"
 
   project_id              = var.project_id
   project_number          = var.project_number
@@ -241,7 +248,8 @@ resource "google_compute_address" "mcp_lb_in_agent_gw_subnet" {
 }
 
 module "mcp_internal_lb" {
-  source = "../../modules/mcp_internal_lb"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/mcp_internal_lb"
+  version = "0.12.0"
 
   project_id         = var.project_id
   region             = var.default_region
@@ -266,7 +274,8 @@ module "mcp_internal_lb" {
 }
 
 module "agent_gateway" {
-  source = "../../modules/agent_gateway"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_gateway"
+  version = "0.12.0"
 
   providers = {
     google      = google
@@ -326,7 +335,8 @@ resource "google_project_iam_member" "run_admin" {
 }
 
 module "agent_registry_endpoints" {
-  source = "../../modules/agent_registry"
+  source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_registry"
+  version = "0.12.0"
 
   project_id = var.project_id
   location   = var.default_region
