@@ -41,6 +41,7 @@ locals {
     "roles/logging.admin",
     "roles/monitoring.admin",
     "roles/discoveryengine.admin",
+    "roles/certificatemanager.ownerEditor",
   ]
 
   int_org_required_roles = [
