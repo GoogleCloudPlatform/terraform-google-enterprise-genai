@@ -107,6 +107,9 @@ Grant the following roles to the service account:
 - DLP Admin: `roles/dlp.admin`
 - Logging Admin: `roles/logging.admin`
 - Monitoring Admin: `roles/monitoring.admin`
+- Discovery Engine Admin: `roles/discoveryengine.admin`
+- Model Armor Admin: `roles/modelarmor.admin`
+- Model Armor Floor Settings Admin: `roles/modelarmor.floorSettingsAdmin`
 
 ### Local Toolchain
 

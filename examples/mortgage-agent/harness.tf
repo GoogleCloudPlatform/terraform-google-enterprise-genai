@@ -17,11 +17,6 @@ locals {
 
   kms_key_name            = "${var.project_id}-mortgage-key-${random_id.project_id_suffix.hex}"
   terraform_state_kms_key = module.kms.keys[local.kms_key_name]
-
-  terraform_sa_project_roles = [
-    "roles/storage.admin",
-    "roles/cloudkms.admin",
-  ]
 }
 
 resource "random_id" "project_id_suffix" {
@@ -195,18 +190,4 @@ resource "google_storage_bucket" "terraform_state" {
   }
 
   depends_on = [google_kms_crypto_key_iam_member.terraform_state_gcs_kms]
-}
-
-resource "google_project_iam_member" "project_roles" {
-  for_each = toset(local.terraform_sa_project_roles)
-
-  project = var.project_id
-  role    = each.value
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
-
-resource "google_project_iam_member" "mcp_sa_impersonate" {
-  project = var.project_id
-  role    = "roles/iam.serviceAccountUser"
-  member  = "serviceAccount:${var.terraform_service_account}"
 }
