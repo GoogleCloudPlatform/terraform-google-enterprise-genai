@@ -93,7 +93,7 @@ Grant the following roles to the service account:
 - Network Services Admin: `roles/networkservices.admin`
 - Network Security Admin: `roles/networksecurity.admin`
 - DNS Administrator: `roles/dns.admin`
-- Certificate Manager Owner/Editor: `roles/certificatemanager.ownerEditor`
+- Certificate Manager Owner/Editor: `roles/certificatemanager.owner`
 - Cloud Run Admin: `roles/run.admin`
 - Artifact Registry Admin: `roles/artifactregistry.admin`
 - Cloud Build Editor: roles/`cloudbuild.builds.editor`

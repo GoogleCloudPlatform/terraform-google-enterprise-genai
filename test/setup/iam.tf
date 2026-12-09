@@ -25,7 +25,7 @@ locals {
     "roles/networkservices.admin",
     "roles/networksecurity.admin",
     "roles/dns.admin",
-    "roles/certificatemanager.ownerEditor",
+    "roles/certificatemanager.owner",
     "roles/run.admin",
     "roles/artifactregistry.admin",
     "roles/cloudbuild.builds.editor",
