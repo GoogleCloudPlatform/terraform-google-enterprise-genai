@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/compare/v0.12.0...v0.13.0) (2026-12-09)
+
+
+### Features
+
+* agent gateway self signed cert ([#192](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/issues/192)) ([839aa6b](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/commit/839aa6bdf1b8c5963a852085197ed72991cbae9e))
+
 ## [0.12.0](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/compare/v0.11.0...v0.12.0) (2026-11-17)
 
 
