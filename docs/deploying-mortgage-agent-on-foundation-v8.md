@@ -4,7 +4,7 @@ These instructions explain how to deploy the [Gemini Enterprise Agent Platform](
 
 The deployment of the Mortgage Agent uses the `production` environment of Business Unit 1 of an existing Terraform Example Foundation and establishes an enterprise-grade AI agent architecture:
 
-- A dedicated **Network Connectivity Center (NCC) VPC Spoke** connecting the agent workload VPC (`gateway-vpc`) to the Foundation's centralized enterprise Hub network (`3-networks-hub-and-spoke`),
+- A dedicated **Network Connectivity Center (NCC) VPC Spoke** connecting the agent workload VPC (`gateway-vpc`) to the Foundation's centralized enterprise Hub network (`3-networks-hub-and-spoke` or `3-networks-svpc`),
 - Strict **VPC Service Controls (VPC-SC)** perimeter protection governed declaratively in Foundation Stage `1-org`,
 - Automated **CI/CD Application Infrastructure Pipelines** created in Foundation Stage `4-projects` with Cloud Build Private Worker Pools,
 - **Agent Gateway** in egress mode enforcing centralized identity-based access control via Identity-Aware Proxy (`REQUEST_AUTHZ` Service Extension with CEL conditional rules),
@@ -16,7 +16,7 @@ The deployment of the Mortgage Agent uses the `production` environment of Busine
 
 The following Foundation infrastructure will be created or reused:
 
-- The restricted VPC Service Controls (VPC-SC) perimeter and Hub-and-Spoke network created in Foundation steps `1-org`, `2-environments`, and `3-networks-hub-and-spoke`.
+- The restricted VPC Service Controls (VPC-SC) perimeter and enterprise Hub network created in Foundation steps `1-org`, `2-environments`, and `3-networks-hub-and-spoke` (or `3-networks-svpc`).
 - The **Network Connectivity Center (NCC) Hub** (`projects/<INTERCONNECT_PROJECT_ID>/locations/global/hubs/ncc-hub-...`) hosted in the centralized Interconnect / Hub project.
 - The Business Unit 1 GenAI service project (`prj-p-bu1-genai-agent-xxxx`) created in Foundation step `4-projects`.
 - The Business Unit 1 shared application infrastructure pipeline (`prj-c-bu1-infra-pipeline-xxxx`) with Cloud Build Private Worker Pools.
@@ -30,7 +30,7 @@ In enterprise deployments on top of **Foundation v8.0.0**, **Network Connectivit
 
 ```mermaid
 flowchart TD
-    subgraph Foundation["Enterprise Foundation v8.0.0 (3-networks-hub-and-spoke)"]
+    subgraph Foundation["Enterprise Foundation v8.0.0 (3-networks-hub-and-spoke / 3-networks-svpc)"]
         HUB["Network Connectivity Center (NCC) Hub\n(projects/prj-p-interconnect/locations/global/hubs/...)"]
         HUB_VPC["Hub VPC / On-Prem Interconnect\n(vpc-p-hub)"]
         VPCSC["Restricted VPC-SC Security Perimeter\n(accessPolicies/.../servicePerimeters/...)"]
@@ -79,7 +79,7 @@ flowchart TD
 ## Prerequisites
 
 ### Code & Foundation Requirements
-- [terraform-example-foundation](https://github.com/terraform-google-modules/terraform-example-foundation) version `v8.0.0` (or `v7.0.0+`) deployed through at least step `4-projects` with `3-networks-hub-and-spoke`.
+- [terraform-example-foundation](https://github.com/terraform-google-modules/terraform-example-foundation) version `v8.0.0` (or `v7.0.0+`) deployed through at least step `4-projects` with either `3-networks-hub-and-spoke` or `3-networks-svpc` (both network topologies provision the centralized NCC Hub).
 - You must have the **Service Account User** (`roles/iam.serviceAccountUser`) role on the [Terraform Service Accounts](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#terraform-service-account) created in the Foundation [Seed Project](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#seed-project):
   - `sa-terraform-bootstrap@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
   - `sa-terraform-env@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
