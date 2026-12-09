@@ -306,17 +306,6 @@ resource "google_dns_record_set" "mcp_service" {
   rrdatas      = [module.mcp_internal_lb.ip_address]
 }
 
-resource "google_project_iam_member" "discoveryengine_admin" {
-  project = var.project_id
-  role    = "roles/discoveryengine.admin"
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
-
-resource "google_project_iam_member" "run_admin" {
-  project = var.project_id
-  role    = "roles/run.admin"
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
 
 module "agent_registry_endpoints" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_registry"

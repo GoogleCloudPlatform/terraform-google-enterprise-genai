@@ -93,7 +93,7 @@ Grant the following roles to the service account:
 - Network Services Admin: `roles/networkservices.admin`
 - Network Security Admin: `roles/networksecurity.admin`
 - DNS Administrator: `roles/dns.admin`
-- Certificate Manager Owner/Editor: `roles/certificatemanager.ownerEditor`
+- Certificate Manager Owner/Editor: `roles/certificatemanager.owner`
 - Cloud Run Admin: `roles/run.admin`
 - Artifact Registry Admin: `roles/artifactregistry.admin`
 - Cloud Build Editor: roles/`cloudbuild.builds.editor`
@@ -107,6 +107,9 @@ Grant the following roles to the service account:
 - DLP Admin: `roles/dlp.admin`
 - Logging Admin: `roles/logging.admin`
 - Monitoring Admin: `roles/monitoring.admin`
+- Discovery Engine Admin: `roles/discoveryengine.admin`
+- Model Armor Admin: `roles/modelarmor.admin`
+- Model Armor Floor Settings Admin: `roles/modelarmor.floorSettingsAdmin`
 
 ### Local Toolchain
 
