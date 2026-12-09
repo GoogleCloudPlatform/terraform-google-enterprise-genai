@@ -68,8 +68,7 @@ flowchart TD
     ServiceProject -.->|"Protected by"| VPCSC
 ```
 
-### Key Architectural Benefits
-
+### Key Architectural Benefits:
 1. **Zero-Trust Tool Egress**: Agents cannot call MCP tools directly. All tool interactions egress through Agent Gateway where Identity-Aware Proxy (IAP) enforces fine-grained IAM and CEL conditions per tool.
 2. **AI Content Guardrails**: Model Armor filters prompt injections, jailbreaks, and harmful content in real time, while DLP de-identification automatically redacts sensitive data (SSNs, PII) before responses reach the user or downstream systems.
 3. **Enterprise Connectivity via NCC**: Network Connectivity Center connects the agent VPC to on-premises resources, databases, and core enterprise services without non-transitive VPC peering limitations.
@@ -80,7 +79,6 @@ flowchart TD
 ## Prerequisites
 
 ### Code & Foundation Requirements
-
 - [terraform-example-foundation](https://github.com/terraform-google-modules/terraform-example-foundation) version `v8.0.0` (or `v7.0.0+`) deployed through at least step `4-projects` with `3-networks-hub-and-spoke`.
 - You must have the **Service Account User** (`roles/iam.serviceAccountUser`) role on the [Terraform Service Accounts](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#terraform-service-account) created in the Foundation [Seed Project](https://github.com/terraform-google-modules/terraform-example-foundation/blob/master/docs/GLOSSARY.md#seed-project):
   - `sa-terraform-bootstrap@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
@@ -90,22 +88,17 @@ flowchart TD
 
 > [!TIP]
 > You can deploy the Terraform Example Foundation stages automatically using the built-in Go helper:
->
 > ```bash
 > cd terraform-example-foundation/helpers/foundation-deployer
 > go run main.go -tfvars_file=global.tfvars -disable_prompt
 > ```
->
 > To deploy only the `production` environment, set `production_only_deploy = true` in `global.tfvars`.
 
 ### Public DNS Domain (Required for Certificate Manager)
-
 The Internal Application Load Balancer uses a Google-managed regional certificate issued via Certificate Manager with DNS-01 authorization. You must own or control a public DNS domain (e.g., `mortgage.example.com` or `agent.example.com`).
 
 ### Software
-
 Install the following local dependencies:
-
 - [Google Cloud SDK](https://cloud.google.com/sdk/install) version 487.0.0 or later.
 - [Terraform](https://www.terraform.io/downloads.html) version 1.6 or later.
 - [Docker](https://docs.docker.com/engine/install/) to build MCP server container images.
@@ -116,7 +109,6 @@ Install the following local dependencies:
 - [jq](https://stedolan.github.io/jq/) version 1.6 or later.
 
 ### Cloud SDK Configuration
-
 Ensure Application Default Credentials (ADC) are configured:
 
 ```bash
@@ -129,7 +121,6 @@ gcloud auth application-default login
 ## Directory Layout and Workspace Setup
 
 For these instructions, we assume:
-
 - Every Foundation repository is on the `production` branch and `terraform init` has been executed in each directory.
 - The following folder layout exists in your local environment:
 
@@ -139,10 +130,9 @@ gcp-org/
 gcp-environments/
 gcp-networks/
 gcp-projects/
+bu1-example-app/
 terraform-google-enterprise-genai/
 ```
-
-If you do not have this layout, clone or check out the source repositories for the Foundation steps and the Enterprise GenAI Blueprint into the same parent workspace directory.
 
 ---
 
@@ -276,23 +266,6 @@ module "genai_agent_project" {
   secondary_contact = "sec-admin@example.com"
   business_code     = var.business_code
 }
-
-# Grant NCC Hub and Group permissions to the application pipeline service accounts
-resource "google_project_iam_member" "ncc_hub_user" {
-  for_each = local.app_infra_pipeline_service_accounts
-
-  project = local.shared_vpc_host_project_id
-  role    = "roles/networkconnectivity.hubUser"
-  member  = "serviceAccount:${each.value}"
-}
-
-resource "google_project_iam_member" "ncc_group_user" {
-  for_each = local.app_infra_pipeline_service_accounts
-
-  project = local.shared_vpc_host_project_id
-  role    = "roles/networkconnectivity.groupUser"
-  member  = "serviceAccount:${each.value}"
-}
 ```
 
 ### 1.2. Export GenAI Project Outputs
@@ -308,16 +281,6 @@ output "genai_agent_project" {
 output "genai_agent_project_number" {
   description = "GenAI Agent service project number."
   value       = module.genai_agent_project.project_number
-}
-
-output "ncc_hub_uri" {
-  description = "NCC Hub URI from networks remote state."
-  value       = data.terraform_remote_state.networks_env.outputs.ncc_hub_uri
-}
-
-output "ncc_spoke_group" {
-  description = "NCC Spoke group URI."
-  value       = data.terraform_remote_state.networks_env.outputs.ncc_spoke_group
 }
 ```
 
@@ -364,7 +327,6 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
 #### Option A: Deploy via Foundation CI/CD Pipeline (Recommended)
 
 1. **Trigger Plan**: Commit and push changes to the `plan` branch:
-
    ```bash
    cd gcp-projects
    git checkout -b plan || git checkout plan
@@ -374,7 +336,6 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
    ```
 
 2. **Trigger Apply**: Merge or push the changes to the `production` branch to execute `terraform apply`:
-
    ```bash
    git checkout production
    git merge plan
@@ -397,14 +358,16 @@ terraform plan
 terraform apply
 ```
 
-### 1.4. Retrieve Service Project Number
+### 1.5. Retrieve Service Project Number
 
 Initialize Terraform in the production environment and retrieve the newly provisioned service project number to be used in Step 2 for VPC Service Controls:
 
 ```bash
 terraform -chdir="gcp-projects/business_unit_1/production" init
+export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
 export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
 
+echo "GenAI Service Project ID:     ${SERVICE_PROJECT_ID}"
 echo "GenAI Service Project Number: ${SERVICE_PROJECT_NUMBER}"
 ```
 
@@ -414,7 +377,7 @@ echo "GenAI Service Project Number: ${SERVICE_PROJECT_NUMBER}"
 
 All VPC Service Controls perimeter configurations should be governed exclusively by the Foundation in `1-org`.
 
-When VPC Service Controls are enforced in the Foundation perimeter (`enforce_vpcsc = true`), declare the required ingress rules for Cloud Build Private Worker Pools, Agent Gateway, Vertex AI, and Model Armor in `gcp-org/envs/shared/terraform.tfvars`, using the `SERVICE_PROJECT_NUMBER` obtained in Step 1.4.
+When VPC Service Controls are enforced in the Foundation perimeter (`enforce_vpcsc = true`), declare the required ingress rules for Cloud Build Private Worker Pools, Agent Gateway, Vertex AI, and Model Armor in `gcp-org/envs/shared/terraform.tfvars`, using the `SERVICE_PROJECT_NUMBER` obtained in Step 1.5.
 
 ### 2.1. Update `gcp-org/envs/shared/terraform.tfvars`
 
@@ -489,11 +452,9 @@ ingress_policies_map = {
 ```
 
 > [!NOTE]
-> Replace `SERVICE_PROJECT_NUMBER` with the numeric ID of your target service project retrieved in Step 1.4 (e.g., `123456789012`).
+> Replace `SERVICE_PROJECT_NUMBER` with the numeric ID of your target service project retrieved in Step 1.5 (e.g., `123456789012`).
 
 ### 2.2. Commit and Apply `1-org`
-
-Apply the shared infrastructure pipeline first to provision the dedicated Cloud Source Repositories, Cloud Build triggers, and state buckets, followed by the service project:
 
 #### Option A: Deploy via Foundation CI/CD Pipeline (Recommended)
 
@@ -502,7 +463,7 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
 ```bash
 cd gcp-org
 git checkout -b plan || git checkout plan
-git add gcp-org/envs/shared/terraform.tfvars
+git add envs/shared/terraform.tfvars
 git commit -m "feat: adds map ingress rule for GenAI project"
 git push
 ```
@@ -528,18 +489,11 @@ cd ../../../
 
 ---
 
-## Step 3: Deploy Mortgage Agent Infrastructure with NCC Spoke
+## Step 3: Deploy Mortgage Agent Infrastructure with NCC Spoke in `bu1-example-app`
 
-You can deploy the Mortgage Agent infrastructure using one of two approaches:
+The Mortgage Agent infrastructure is deployed within Business Unit 1 (`bu1-example-app`) using the dedicated Cloud Source Repositories and Cloud Build Private Worker Pool created by Foundation Stage `4-projects/business_unit_1/shared`.
 
-- **Approach A: Automated CI/CD Deployment via Foundation Repositories (Recommended)**: Uses the dedicated Cloud Source Repositories and Cloud Build private worker pool created by Foundation Stage `4-projects/business_unit_1/shared`.
-- **Approach B: Direct Local Deployment via Terraform CLI**: Executes `terraform apply` directly against the target service project.
-
----
-
-### Approach A: Deploy via Foundation CI/CD Repositories (`4-projects`)
-
-#### A.1. Retrieve Pipeline & Infrastructure Information
+### 3.1. Retrieve Pipeline & Infrastructure Information
 
 Initialize Terraform in the respective Foundation directories and retrieve the pipeline, service project, and NCC Hub details:
 
@@ -553,18 +507,22 @@ terraform -chdir="gcp-projects/business_unit_1/production" init
 export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
 export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
 
-# 3. Initialize and retrieve NCC Hub URI from Foundation networks
+# 3. Initialize and retrieve NCC Hub URI from Foundation networks and Hub Project ID from gcp-org
 terraform -chdir="gcp-networks/envs/production" init
 export NCC_HUB_URI=$(terraform -chdir="gcp-networks/envs/production" output -raw ncc_hub_uri 2>/dev/null || terraform -chdir="gcp-networks/envs/production" output -raw hub_uri)
 export NCC_SPOKE_GROUP=$(terraform -chdir="gcp-networks/envs/production" output -raw ncc_spoke_group 2>/dev/null || echo "default")
+
+terraform -chdir="gcp-org/envs/shared" init
+export NET_HUB_PROJECT_ID=$(terraform -chdir="gcp-org/envs/shared" output -raw net_hub_project_id)
 
 echo "Pipeline Project:       ${INFRA_PIPELINE_PROJECT_ID}"
 echo "Service Project:        ${SERVICE_PROJECT_ID} (${SERVICE_PROJECT_NUMBER})"
 echo "NCC Hub URI:            ${NCC_HUB_URI}"
 echo "NCC Spoke Group:        ${NCC_SPOKE_GROUP}"
+echo "NCC Hub Project ID:     ${NET_HUB_PROJECT_ID}"
 ```
 
-#### A.2. Initialize the Policy Library Repository (If not already initialized)
+### 3.2. Initialize the Policy Library Repository (If not already initialized)
 
 ```bash
 gcloud source repos clone gcp-policies gcp-policies-app-infra --project=${INFRA_PIPELINE_PROJECT_ID}
@@ -579,7 +537,7 @@ git push --set-upstream origin main
 cd ..
 ```
 
-#### A.3. Clone and Copy Mortgage Agent Example into the Repository
+### 3.3. Clone and Copy Mortgage Agent Example into the Repository
 
 Clone the application infrastructure repository (`bu1-example-app`) created by Foundation Stage `4-projects`, and copy the Mortgage Agent example as a module under `modules/mortgage-agent/`:
 
@@ -597,20 +555,89 @@ cp -RT ../terraform-google-enterprise-genai/examples/mortgage-agent/ modules/mor
 rm -f modules/mortgage-agent/providers.tf modules/mortgage-agent/backend.tf*
 ```
 
-#### A.4. Instantiate Mortgage Agent Module & NCC Spoke in `business_unit_1/production/main.tf`
+> [!IMPORTANT]
+> When integrating the module into `bu1-example-app/modules/mortgage-agent/`, ensure that all internal submodule source paths in `modules/mortgage-agent/main.tf` reference the published module registry rather than local relative paths:
+> ```hcl
+> source  = "GoogleCloudPlatform/enterprise-genai/google//modules/<module_name>"
+> version = "0.12.0"
+> ```
+> This applies to modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
 
-Add the `module "mortgage_agent"` and `google_network_connectivity_spoke` resources to `business_unit_1/production/main.tf`:
+### 3.4. Configure Remote State and Instantiate Mortgage Agent Module in `bu1-example-app`
+
+To avoid hardcoded project IDs and Service Accounts, configure `business_unit_1/production/remote.tf` to pull `net_hub_project_id` and `org_id` from the `gcp-org/envs/shared` remote state, and the application pipeline service account from the shared pipeline state.
+
+##### 1. Update `business_unit_1/production/remote.tf`
+
+Add the remote states for `org` (`gcp-org/envs/shared`) and `business_unit_shared`, retrieving `net_hub_project_id`, `org_id`, and `terraform_service_account` dynamically in `locals`:
+
+```hcl
+locals {
+  default_region = data.terraform_remote_state.projects_env.outputs.default_region
+  hub            = data.terraform_remote_state.projects_env.outputs.ncc_hub_uri
+  group          = data.terraform_remote_state.projects_env.outputs.ncc_spoke_group
+
+  # Hub project ID retrieved directly from gcp-org/envs/shared output net_hub_project_id
+  hub_project_id = data.terraform_remote_state.org.outputs.net_hub_project_id
+
+  # Organization ID retrieved directly from gcp-org/envs/shared output org_id
+  org_id = data.terraform_remote_state.org.outputs.org_id
+
+  # Dynamically retrieve application pipeline service account from shared pipeline remote state
+  terraform_service_account = try(
+    data.terraform_remote_state.business_unit_shared.outputs.terraform_service_accounts["bu1-example-app"],
+    data.terraform_remote_state.projects_env.outputs.app_infra_pipeline_service_accounts["bu1-example-app"],
+    ""
+  )
+}
+
+data "terraform_remote_state" "org" {
+  backend = "gcs"
+
+  config = {
+    bucket                  = var.remote_state_bucket
+    prefix                  = "terraform/org/state"
+    storage_custom_endpoint = var.universe_domain != "googleapis.com" ? "https://storage.${var.universe_domain}/storage/v1/" : null
+  }
+}
+
+data "terraform_remote_state" "projects_env" {
+  backend = "gcs"
+
+  config = {
+    bucket                  = var.remote_state_bucket
+    prefix                  = "terraform/projects/${local.business_unit}/${local.environment}"
+    storage_custom_endpoint = var.universe_domain != "googleapis.com" ? "https://storage.${var.universe_domain}/storage/v1/" : null
+  }
+}
+
+data "terraform_remote_state" "business_unit_shared" {
+  backend = "gcs"
+
+  config = {
+    bucket                  = var.remote_state_bucket
+    prefix                  = "terraform/projects/${local.business_unit}/shared"
+    storage_custom_endpoint = var.universe_domain != "googleapis.com" ? "https://storage.${var.universe_domain}/storage/v1/" : null
+  }
+}
+```
+
+##### 2. Instantiate Mortgage Agent Module & NCC Spoke in `business_unit_1/production/main.tf`
+
+Add the `module "mortgage_agent"`, `google_network_connectivity_spoke`, and Hub IAM member resources:
 
 ```hcl
 module "mortgage_agent" {
   source = "../../modules/mortgage-agent"
 
-  project_id     = data.terraform_remote_state.projects_env.outputs.genai_agent_project
-  project_number = data.terraform_remote_state.projects_env.outputs.genai_agent_project_number
-  org_id         = local.org_id
-  default_region = coalesce(var.instance_region, local.default_region)
+  project_id        = data.terraform_remote_state.projects_env.outputs.genai_agent_project
+  project_number    = data.terraform_remote_state.projects_env.outputs.genai_agent_project_number
+  org_id            = local.org_id
+  default_region    = coalesce(var.instance_region, local.default_region)
+  proxy_subnet_cidr = "10.12.0.0/24"
 
-  terraform_service_account = local.app_infra_pipeline_service_accounts["${var.business_code}-example-app"]
+  # Dynamic Service Account retrieved from remote state
+  terraform_service_account = local.terraform_service_account
 
   # DNS and Certificate Configuration for Internal Application Load Balancer
   dns_zone_domain = "mortgage.example.com."
@@ -622,27 +649,28 @@ module "mortgage_agent" {
   }
 
   # Enable AI Security Guardrails (Model Armor)
-  enable_model_armor                  = true
-  model_armor_sdp_enforcement         = "ENABLED"
+  enable_model_armor                   = true
+  model_armor_sdp_enforcement          = "ENABLED"
   model_armor_pi_jailbreak_enforcement = "ENABLED"
 
   # Initial IAP Enforcement: DRY_RUN for testing, set to null in production
   agent_gateway_iap_iam_enforcement_mode = "DRY_RUN"
 
-  # Configure MCP Server Tools
+  # Configure MCP Server Tools with placeholder image for initial provisioning
+  # (Actual images will be built and deployed via Skaffold in Step 4)
   mcp_services = {
     "legacy-dms" = {
-      image             = "${coalesce(var.instance_region, local.default_region)}-docker.pkg.dev/${data.terraform_remote_state.projects_env.outputs.genai_agent_project}/gateway-docker/legacy-dms:latest"
+      image             = "us-docker.pkg.dev/cloudrun/container/placeholder"
       container_port    = 8080
       otel_service_name = "legacy-dms"
     }
     "income-verification" = {
-      image             = "${coalesce(var.instance_region, local.default_region)}-docker.pkg.dev/${data.terraform_remote_state.projects_env.outputs.genai_agent_project}/gateway-docker/income-verification-api:latest"
+      image             = "us-docker.pkg.dev/cloudrun/container/placeholder"
       container_port    = 8080
       otel_service_name = "income-verification-api"
     }
     "corporate-email" = {
-      image             = "${coalesce(var.instance_region, local.default_region)}-docker.pkg.dev/${data.terraform_remote_state.projects_env.outputs.genai_agent_project}/gateway-docker/corporate-email:latest"
+      image             = "us-docker.pkg.dev/cloudrun/container/placeholder"
       container_port    = 8080
       otel_service_name = "corporate-email"
     }
@@ -657,9 +685,9 @@ module "mortgage_agent" {
 
 # Attach Mortgage Agent VPC to Foundation NCC Hub
 resource "google_network_connectivity_spoke" "mortgage_agent_spoke" {
+  project     = data.terraform_remote_state.projects_env.outputs.genai_agent_project
   name        = "spoke-mortgage-agent-vpc"
   location    = "global"
-  project     = data.terraform_remote_state.projects_env.outputs.genai_agent_project
   description = "NCC VPC Spoke attaching Mortgage Agent VPC to Foundation Central Hub"
   hub         = data.terraform_remote_state.projects_env.outputs.ncc_hub_uri
   group       = data.terraform_remote_state.projects_env.outputs.ncc_spoke_group
@@ -668,25 +696,48 @@ resource "google_network_connectivity_spoke" "mortgage_agent_spoke" {
     uri = module.mortgage_agent.network_self_link
   }
 }
+
+# Grant NCC group user permission on the Hub (Project and SA retrieved dynamically)
+  resource "google_network_connectivity_hub_iam_member" "ncc_group_user" {
+  project = local.hub_project_id
+  hub     = data.terraform_remote_state.projects_env.outputs.ncc_hub_uri
+  role    = "roles/networkconnectivity.groupUser"
+  member  = "serviceAccount:${local.terraform_service_account}"
+}
 ```
 
-#### A.5. Export Module Outputs
+### 3.5. Export Module Outputs
 
 Add the outputs to `business_unit_1/production/outputs.tf`:
 
 ```hcl
-output "mortgage_agent" {
-  description = "Mortgage Agent infrastructure outputs."
-  value       = module.mortgage_agent
+output "agent_gateway_id" {
+  description = "Agent Gateway ID"
+  value       = module.mortgage_agent.agent_gateway_id
 }
 
-output "mortgage_agent_ncc_spoke_state" {
-  description = "State of the Mortgage Agent NCC spoke attachment."
-  value       = google_network_connectivity_spoke.mortgage_agent_spoke.state
+output "agent_mcp_invoker_email" {
+  description = "Agent Gateway Invoker Service Account Email"
+  value       = module.mortgage_agent.agent_mcp_invoker_email
+}
+
+output "cloudbuild_bucket" {
+  description = "Cloud Build bucket for the Mortgage Agent"
+  value       = module.mortgage_agent.cloudbuild_bucket
+}
+
+output "psc_interface_network_attachment_id" {
+  description = "Network attachment ID for PSC Interface"
+  value       = module.mortgage_agent.psc_interface_network_attachment_id
+}
+
+output "mcp_cloud_run_ingress_annotation" {
+  description = "Cloud Run v1 ingress annotation value to use when rendering cloudrun/*.yaml.tmpl."
+  value       = "internal-and-cloud-load-balancing"
 }
 ```
 
-#### A.6. Trigger Automated Plan and Apply via Git
+### 3.6. Trigger Automated Plan and Apply via Git
 
 1. **Trigger Terraform Plan**: Push to the `plan` branch to trigger an automated `terraform plan` in the Cloud Build Private Worker Pool:
 
@@ -710,109 +761,113 @@ output "mortgage_agent_ncc_spoke_state" {
 
 ---
 
-### Approach B: Direct Local Deployment via Terraform CLI
-
-#### B.1. Navigate to the Blueprint Directory
-
-```bash
-cd terraform-google-enterprise-genai/examples/mortgage-agent
-```
-
-#### B.2. Retrieve Foundation Outputs & Configure `terraform.tfvars`
-
-```bash
-# Retrieve Service Project ID and Number
-terraform -chdir="../../gcp-projects/business_unit_1/production" init
-export SERVICE_PROJECT_ID=$(terraform -chdir="../../gcp-projects/business_unit_1/production" output -raw genai_agent_project)
-export SERVICE_PROJECT_NUMBER=$(terraform -chdir="../../gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
-
-# Retrieve NCC Hub URI
-terraform -chdir="../../gcp-networks/envs/production" init
-export NCC_HUB_URI=$(terraform -chdir="../../gcp-networks/envs/production" output -raw ncc_hub_uri 2>/dev/null || terraform -chdir="../../gcp-networks/envs/production" output -raw hub_uri)
-```
-
-Create `terraform.tfvars`:
-
-```hcl
-project_id     = "SERVICE_PROJECT_ID"
-project_number = "SERVICE_PROJECT_NUMBER"
-org_id         = "012345678901"
-default_region = "us-central1"
-
-terraform_service_account = "sa-terraform-proj@SEED_PROJECT_ID.iam.gserviceaccount.com"
-
-# Public DNS domain for Certificate Manager validation
-dns_zone_domain = "mortgage.example.com."
-dns_zone_name   = "mortgage-example-com"
-
-mcp_internal_dns_zone = {
-  name   = "mcp-server-internal"
-  domain = "mcp.mortgage.example.com."
-}
-
-enable_model_armor                  = true
-model_armor_sdp_enforcement         = "ENABLED"
-model_armor_pi_jailbreak_enforcement = "ENABLED"
-
-agent_gateway_iap_iam_enforcement_mode = "DRY_RUN"
-
-mcp_services = {
-  "legacy-dms" = {
-    image             = "us-central1-docker.pkg.dev/SERVICE_PROJECT_ID/gateway-docker/legacy-dms:latest"
-    container_port    = 8080
-    otel_service_name = "legacy-dms"
-  }
-  "income-verification" = {
-    image             = "us-central1-docker.pkg.dev/SERVICE_PROJECT_ID/gateway-docker/income-verification-api:latest"
-    container_port    = 8080
-    otel_service_name = "income-verification-api"
-  }
-  "corporate-email" = {
-    image             = "us-central1-docker.pkg.dev/SERVICE_PROJECT_ID/gateway-docker/corporate-email:latest"
-    container_port    = 8080
-    otel_service_name = "corporate-email"
-  }
-}
-
-mcp_tool_specs = {
-  "legacy-dms"          = "src/legacy-dms/toolspec.json"
-  "income-verification" = "src/income-verification-api/toolspec.json"
-  "corporate-email"     = "src/corporate-email/toolspec.json"
-}
-```
-
-#### B.3. Apply Terraform
-
-```bash
-terraform init
-terraform plan -out=mortgage.tfplan
-terraform apply mortgage.tfplan
-```
-
----
-
 ## Step 4: Build and Deploy Workload Components (Cloud Run MCPs & ADK Agent)
 
 ### 4.1. Retrieve Deployment Outputs
 
+Run the following commands from your parent workspace directory to retrieve the deployment outputs from the Foundation and `bu1-example-app` Terraform states:
+
 ```bash
-export PROJECT_ID=$(terraform output -raw project_id)
-export REGION=$(terraform output -raw region)
-export MCP_INGRESS=$(terraform output -raw mcp_cloud_run_ingress_annotation)
-export MCP_INVOKER_SA=$(terraform output -raw agent_mcp_invoker_email)
-export AGENT_GATEWAY_ID=$(terraform output -raw agent_gateway_id)
-export BUCKET_NAME=$(terraform output -raw cloudbuild_bucket)
-export DOMAIN_NAME="mortgage.example.com"
-export NETWORK_ATTACHMENT=$(terraform output -raw psc_interface_network_attachment_id)
+# Retrieve Project and Infrastructure outputs from Foundation Stages
+export PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
+export PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
+export REGION=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw region)
+export MCP_INGRESS=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_cloud_run_ingress_annotation)
+export MCP_INVOKER_SA=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw agent_mcp_invoker_email)
+export AGENT_GATEWAY_ID=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw agent_gateway_id)
+export BUCKET_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw cloudbuild_bucket)
+export DOMAIN_NAME="mortgage-foundation.com"
+
+# Retrieve Organization ID for Agent Identity
+export ORG_ID=$(terraform -chdir="gcp-bootstrap" output -raw org_id 2>/dev/null || terraform -chdir="gcp-org/envs/shared" output -raw org_id 2>/dev/null || echo "<YOUR_ORG_ID>")
+
+echo "PROJECT_ID:       ${PROJECT_ID}"
+echo "PROJECT_NUMBER:   ${PROJECT_NUMBER}"
+echo "REGION:           ${REGION}"
+echo "AGENT_GATEWAY_ID: ${AGENT_GATEWAY_ID}"
+echo "MCP_INVOKER_SA:   ${MCP_INVOKER_SA}"
+echo "BUCKET_NAME:      ${BUCKET_NAME}"
+echo "ORG_ID:           ${ORG_ID}"
 ```
+
+---
 
 ### 4.2. Build and Deploy Cloud Run MCP Tools via Skaffold
 
-The three MCP servers are built from source, pushed to Artifact Registry, and deployed privately to Cloud Run:
+Navigate to the directory containing the mortgage agent code and deployment manifests:
 
 ```bash
-# 1. Substitute environment template values
-envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME}' < skaffold.yaml.tmpl > skaffold.yaml
+cd bu1-example-app/modules/mortgage-agent
+```
+
+#### 4.2.1. Configure Custom Cloud Build Service Account
+
+> [!IMPORTANT]
+> In an enterprise environment deployed on top of **Terraform Example Foundation**, Google Cloud default service accounts (such as `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` or `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com`) cannot and must not be used due to organization policies (e.g. `iam.automaticIamGrantsForDefaultServiceAccounts`) and least-privilege security controls.
+>
+> Therefore, you must create a dedicated custom Service Account (`sa-mcp-builder@${PROJECT_ID}.iam.gserviceaccount.com`) and grant it the precise permissions needed by Cloud Build to package the MCP images and deploy them.
+
+1. **Create the custom Service Account and assign IAM roles**:
+
+   ```bash
+   export CUSTOM_BUILD_SA_NAME="sa-mcp-builder"
+   export CUSTOM_BUILD_SA="${CUSTOM_BUILD_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+   # 1. Create the custom service account
+   gcloud iam service-accounts create "${CUSTOM_BUILD_SA_NAME}" \
+     --project="${PROJECT_ID}" \
+     --display-name="Cloud Build Custom SA for MCPs" \
+     --description="Custom service account used by Cloud Build to build MCP container images"
+
+   # 2. Grant Cloud Logging writer permission to write build logs
+   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+     --member="serviceAccount:${CUSTOM_BUILD_SA}" \
+     --role="roles/logging.logWriter"
+
+   # 3. Grant Artifact Registry writer permission to push container images to gateway-docker
+   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+     --member="serviceAccount:${CUSTOM_BUILD_SA}" \
+     --role="roles/artifactregistry.writer"
+
+   # 4. Grant Storage Object Admin permission on the Cloud Build staging bucket
+   gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+     --member="serviceAccount:${CUSTOM_BUILD_SA}" \
+     --role="roles/storage.objectAdmin"
+
+   # 5. Allow Cloud Build Service Agent to impersonate / execute builds as this custom SA
+   gcloud iam service-accounts add-iam-policy-binding "${CUSTOM_BUILD_SA}" \
+     --project="${PROJECT_ID}" \
+     --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-cloudbuild.iam.gserviceaccount.com" \
+     --role="roles/iam.serviceAccountUser"
+
+   # 6. Allow the deployer / caller user to act as this custom SA
+   export CALLER_IDENTITY=$(gcloud config get-value account)
+   gcloud iam service-accounts add-iam-policy-binding "${CUSTOM_BUILD_SA}" \
+     --project="${PROJECT_ID}" \
+     --member="user:${CALLER_IDENTITY}" \
+     --role="roles/iam.serviceAccountUser"
+   ```
+
+2. **Configure Skaffold to use the Custom Service Account**:
+
+   In `skaffold.yaml.tmpl`, ensure each `googleCloudBuild` block references `serviceAccount: projects/${PROJECT_ID}/serviceAccounts/${CUSTOM_BUILD_SA}`:
+
+   ```yaml
+     googleCloudBuild:
+       projectId: ${PROJECT_ID}
+       region: ${REGION}
+       bucket: ${BUCKET_NAME}
+       serviceAccount: projects/${PROJECT_ID}/serviceAccounts/${CUSTOM_BUILD_SA}
+   ```
+
+#### 4.2.2. Render Manifests and Execute Skaffold Run
+
+Render the template files and run `skaffold run` to build and deploy the MCP containers:
+
+```bash
+# 1. Render skaffold.yaml and Cloud Run manifests
+envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME} ${CUSTOM_BUILD_SA}' < skaffold.yaml.tmpl > skaffold.yaml
+
 for f in cloud_run/*.yaml.tmpl; do
   envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${DOMAIN_NAME}' < "$f" > "${f%.tmpl}"
 done
@@ -832,7 +887,10 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
    ./scripts/grant_agent_mcp_egress.sh --bind-all-agents --endpoints
    ```
 
-2. Package and deploy the agent with Agent Identity and PSC Interface network attachment:
+2. **Package and deploy the agent to Vertex AI Reasoning Engine**:
+
+   > [!IMPORTANT]
+   > When deploying the agent behind an **Agent Gateway** (`--agent-gateway`), do **not** specify `--network-attachment`. Vertex AI Reasoning Engine rejects configurations that include both `agent_gateway_config` and `psc_interface_config` simultaneously (`INVALID_ARGUMENT: spec.deployment_spec.psc_interface_config and spec.deployment_spec.agent_gateway_config cannot be both set`). The Agent Gateway itself manages the private egress connectivity to your MCP services.
 
    ```bash
    cd src/mortgage_agent
@@ -845,7 +903,6 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
      --agent-name=mortgage-agent \
      --agent-gateway=${AGENT_GATEWAY_ID} \
      --mcp-invoker-sa=${MCP_INVOKER_SA} \
-     --network-attachment=${NETWORK_ATTACHMENT} \
      --model-endpoint-location=global
    ```
 
@@ -900,18 +957,24 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
 ### 5.2. Enforce IAP Authorization (Blocking Unauthorized Operations)
 
 1. While in `DRY_RUN`, test sending an email:
-
    ```text
    Can you send a summary of this to my email jane@example.com
    ```
-
    *(In DRY_RUN mode, this succeeds and is logged).*
 
 2. Switch IAP authorization to enforcing mode:
-   Update `agent_gateway_iap_iam_enforcement_mode = null` in your Terraform configuration and re-apply:
-
+   In `bu1-example-app/business_unit_1/production/main.tf`, set `agent_gateway_iap_iam_enforcement_mode = null` in the `module "mortgage_agent"` block, then apply it through the application pipeline:
    ```bash
-   terraform apply -auto-approve
+   cd bu1-example-app
+   git checkout plan
+   git add business_unit_1/production/main.tf
+   git commit -m "feat: enforce IAP authorization on Agent Gateway"
+   git push origin plan
+
+   # After reviewing the plan build
+   git checkout production
+   git merge plan
+   git push origin production
    ```
 
 3. Re-run the email prompt in the Playground. The Agent Gateway now evaluates the CEL condition, blocks the write action, and returns an authorization denial.
@@ -919,7 +982,6 @@ gcloud run services list --project=${PROJECT_ID} --region=${REGION}
 ### 5.3. Inspect Distributed Tracing & Observability
 
 In the Agent Platform Console Playground side-panel:
-
 - Open **Trace** to view OpenTelemetry spans across the agent, Agent Gateway, IAP `REQUEST_AUTHZ`, and Model Armor `CONTENT_AUTHZ`.
 - Open Cloud Logging / Log Analytics to query audit records and latency metrics.
 
@@ -937,7 +999,7 @@ curl -X DELETE \
 
 ### 2. Destroy Mortgage Agent Infrastructure
 
-Revert module additions in `bu1-example-app` or execute `terraform destroy` in your local environment.
+Remove the `module "mortgage_agent"`, `google_network_connectivity_spoke`, and `google_network_connectivity_hub_iam_member` resources (and the related outputs) from `bu1-example-app/business_unit_1/production`, then commit to the `plan` branch and merge into `production` so the application pipeline destroys the resources.
 
 ### 3. Teardown Foundation (Optional)
 
