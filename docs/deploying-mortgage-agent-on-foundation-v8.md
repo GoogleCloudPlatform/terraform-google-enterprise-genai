@@ -296,16 +296,6 @@ output "genai_agent_project_number" {
   description = "GenAI Agent service project number."
   value       = module.env.genai_agent_project_number
 }
-
-output "ncc_hub_uri" {
-  description = "NCC Hub URI."
-  value       = module.env.ncc_hub_uri
-}
-
-output "ncc_spoke_group" {
-  description = "NCC Spoke group URI."
-  value       = module.env.ncc_spoke_group
-}
 ```
 
 ### 1.3 If using Foundation CI/CD Pipeline, enable DPL api on CICD project
