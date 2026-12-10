@@ -94,8 +94,14 @@ flowchart TD
 > ```
 > To deploy only the `production` environment, set `production_only_deploy = true` in `global.tfvars`.
 
-### Public DNS Domain (Required for Certificate Manager)
-The Internal Application Load Balancer uses a Google-managed regional certificate issued via Certificate Manager with DNS-01 authorization. You must own or control a public DNS domain (e.g., `mortgage.example.com` or `agent.example.com`).
+### Public DNS Domain and Cloud DNS Zone (Required for Certificate Manager)
+The Internal Application Load Balancer uses a Google-managed regional certificate issued via Certificate Manager with DNS-01 authorization. You must own or control a public DNS domain (e.g., `mortgage.example.com` or `agent.example.com`) and **create the corresponding public Cloud DNS managed zone in the GenAI service project (`genai_agent_project_id`) before running `terraform apply` in Step 3.6**, because the `dns` module looks up the zone using a `google_dns_managed_zone` data source.
+
+> [!NOTE]
+> Make sure the domain and zone name are finalized before the first `terraform apply`. Changing `dns_zone_domain` after the regional `google_certificate_manager_dns_authorization` resources are created can cause `409 ALREADY_EXISTS` errors until the old certificate chain and DNS authorizations are removed.
+
+### Organization Policy Exception for Agent Gateway (`constraints/iam.allowedPolicyMemberDomains`)
+The `agent_gateway` module grants project IAM roles (`roles/modelarmor.user`, `roles/modelarmor.calloutUser`, and `roles/serviceusage.serviceUsageConsumer`) to the Google-managed Service Extensions service agent (`service-<TENANT_PROJECT_NUMBER>@gcp-sa-dep.iam.gserviceaccount.com`), which belongs to a Google-managed organization. Because Terraform Example Foundation enforces Domain Restricted Sharing (`constraints/iam.allowedPolicyMemberDomains`), you must configure a project-level override or exception for the GenAI service project (`genai_agent_project_id`) before applying Step 3.6.
 
 ### Software
 Install the following local dependencies:
@@ -205,6 +211,7 @@ module "genai_agent_project" {
       "roles/storage.admin",
       "roles/aiplatform.admin",
       "roles/agentregistry.admin",
+      "roles/discoveryengine.admin",
       "roles/iap.admin",
       "roles/modelarmor.admin",
       "roles/modelarmor.floorSettingsAdmin",
@@ -266,6 +273,22 @@ module "genai_agent_project" {
   secondary_contact = "sec-admin@example.com"
   business_code     = var.business_code
 }
+
+resource "google_project_iam_member" "ncc_hub_user" {
+  for_each = local.app_infra_pipeline_service_accounts
+
+  project = split("/", local.ncc_hub_uri)[1]
+  role    = "roles/networkconnectivity.hubUser"
+  member  = "serviceAccount:${each.value}"
+}
+
+resource "google_project_iam_member" "ncc_group_user" {
+  for_each = local.app_infra_pipeline_service_accounts
+
+  project = split("/", local.ncc_hub_uri)[1]
+  role    = "roles/networkconnectivity.groupUser"
+  member  = "serviceAccount:${each.value}"
+}
 ```
 
 ### 1.2. Export GenAI Project Outputs
@@ -298,16 +321,16 @@ output "genai_agent_project_number" {
 }
 ```
 
-### 1.3 If using Foundation CI/CD Pipeline, enable DPL api on CICD project
+### 1.3. If using Foundation CI/CD Pipeline, enable required APIs on the CI/CD project
 
-Add the following apis to the file `gcp-projects/modules/app_infra_pipeline_cb/main.tf` as a value of `activate_apis` variable for `app_infra_cloudbuild_project` module :
+Add the following APIs to `gcp-projects/business_unit_1/shared/shared.auto.tfvars` as the value of `activate_apis`:
 
 ```hcl
-  activate_apis = compact([
-    ...
+  activate_apis = [
     "dlp.googleapis.com",
-    var.enable_confidential_space ? "confidentialcomputing.googleapis.com" : ""
-  ])
+    "serviceusage.googleapis.com",
+    "monitoring.googleapis.com"
+  ]
 ```
 
 ### 1.4. Commit and Apply `4-projects`
@@ -321,7 +344,7 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
   ```bash
   cd gcp-projects
   git checkout -b plan || git checkout plan
-  git add modules/base_env/genai_agent_project.tf modules/base_env/outputs.tf */*outputs.tf
+  git add modules/base_env/genai_agent_project.tf modules/base_env/outputs.tf business_unit_1/shared/shared.auto.tfvars */*outputs.tf
   git commit -m "feat: add dedicated genai agent service project with workload APIs and NCC roles"
   git push origin plan
   ```
@@ -355,7 +378,7 @@ Initialize Terraform in the production environment and retrieve the newly provis
 
   ```bash
   terraform -chdir="gcp-projects/business_unit_1/production" init
-  export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
+  export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
   export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
 
   echo "GenAI Service Project ID:     ${SERVICE_PROJECT_ID}"
@@ -495,7 +518,7 @@ Initialize Terraform in the respective Foundation directories and retrieve the p
 
   # 2. Initialize and retrieve Service Project, Number, and NCC Hub details from gcp-projects
   terraform -chdir="gcp-projects/business_unit_1/production" init
-  export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
+  export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
   export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
   export NCC_HUB_URI=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw ncc_hub_uri)
   export NCC_SPOKE_GROUP=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw ncc_spoke_group 2>/dev/null || echo "default")
@@ -542,12 +565,13 @@ Clone the application infrastructure repository (`bu1-example-app`) created by F
   ```
 
 > [!IMPORTANT]
-> When integrating the module into `bu1-example-app/modules/mortgage-agent/`, ensure that all internal submodule source paths in `modules/mortgage-agent/main.tf` reference the published module registry rather than local relative paths:
+> When integrating the module into `bu1-example-app/modules/mortgage-agent/`, ensure that all internal submodule source paths in `modules/mortgage-agent/main.tf` reference the published module registry (version `>= 0.13.0`, which removes `local-exec` `gcloud` provisioners incompatible with the Foundation Cloud Build `tf-runners` image) rather than local relative paths:
 > ```hcl
 > source  = "GoogleCloudPlatform/enterprise-genai/google//modules/<module_name>"
-> version = "0.12.0"
+> version = ">= 0.13.0"
 > ```
 > This applies to modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
+> *(Until `0.13.0` is published, point `source` to the `refactor/rm-local-exec` branch using `git::https://...//modules/<module_name>?ref=refactor/rm-local-exec` and omit `version`.)*
 
 ### 3.4. Configure Remote State and Instantiate Mortgage Agent Module in `bu1-example-app`
 
@@ -559,6 +583,7 @@ Configure the remote states for `projects_env` (`gcp-projects/business_unit_1/pr
 
 ```hcl
 locals {
+  default_region             = data.terraform_remote_state.projects_env.outputs.default_region
   genai_agent_project_id     = data.terraform_remote_state.projects_env.outputs.genai_agent_project_id
   genai_agent_project_number = data.terraform_remote_state.projects_env.outputs.genai_agent_project_number
   hub                        = data.terraform_remote_state.projects_env.outputs.ncc_hub_uri
@@ -601,11 +626,16 @@ data "terraform_remote_state" "business_unit_shared" {
 
 ##### 2. Instantiate Mortgage Agent Module & NCC Spoke in `business_unit_1/production/main.tf`
 
-Add the `module "mortgage_agent"`, `google_network_connectivity_spoke`, and Hub IAM member resources:
+Add the `module "mortgage_agent"` and `google_network_connectivity_spoke` resources:
 
 ```hcl
 module "mortgage_agent" {
   source = "../../modules/mortgage-agent"
+
+  providers = {
+    google = google
+    google-beta = google-beta
+  }
 
   project_id        = local.genai_agent_project_id
   project_number    = local.genai_agent_project_number
@@ -617,12 +647,12 @@ module "mortgage_agent" {
   terraform_service_account = local.terraform_service_account
 
   # DNS and Certificate Configuration for Internal Application Load Balancer
-  dns_zone_domain = "mortgage.example.com."
-  dns_zone_name   = "mortgage-example-com"
+  dns_zone_domain = "<REPLACE_WITH_A_DNS_ZONE_DOMAIN>."
+  dns_zone_name   = "<REPLACE_WITH_A_DNS_ZONE_NAME>"
 
   mcp_internal_dns_zone = {
     name   = "mcp-server-internal"
-    domain = "mcp.mortgage.example.com."
+    domain = "<REPLACE_WITH_A_DOMAIN>."
   }
 
   # Enable AI Security Guardrails (Model Armor)
@@ -673,26 +703,13 @@ resource "google_network_connectivity_spoke" "mortgage_agent_spoke" {
     uri = module.mortgage_agent.network_self_link
   }
 }
-
-# Grant NCC group user permission on the Hub (Project and SA retrieved dynamically)
-resource "google_network_connectivity_hub_iam_member" "ncc_group_user" {
-  project = local.hub_project_id
-  hub     = local.hub
-  role    = "roles/networkconnectivity.groupUser"
-  member  = "serviceAccount:${local.terraform_service_account}"
-}
 ```
 
 ### 3.5. Export Module Outputs
 
-Add the outputs to `business_unit_1/production/outputs.tf`:
+Add the following outputs to `business_unit_1/production/outputs.tf` *(keep the existing `output "region"` already defined by the Foundation — do not duplicate it)*:
 
 ```hcl
-output "region" {
-  description = "The GCP region for resources"
-  value       = module.mortgage_agent.region
-}
-
 output "agent_gateway_id" {
   description = "Agent Gateway ID"
   value       = module.mortgage_agent.agent_gateway_id
@@ -751,7 +768,7 @@ Run the following commands from your parent workspace directory to retrieve the 
 
   ```bash
   # Retrieve Project and Infrastructure outputs from Foundation Stages
-  export PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project)
+  export PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
   export PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
   export REGION=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw region)
   export MCP_INGRESS=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_cloud_run_ingress_annotation)
@@ -811,10 +828,14 @@ Navigate to the directory containing the mortgage agent code and deployment mani
     --member="serviceAccount:${CUSTOM_BUILD_SA}" \
     --role="roles/artifactregistry.writer"
 
-  # 4. Grant Storage Object Admin permission on the Cloud Build staging bucket
+  # 4. Grant least-privilege Storage permissions on the Cloud Build staging bucket (read/write objects + bucket metadata)
   gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
     --member="serviceAccount:${CUSTOM_BUILD_SA}" \
-    --role="roles/storage.objectAdmin"
+    --role="roles/storage.objectUser"
+
+  gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
+    --member="serviceAccount:${CUSTOM_BUILD_SA}" \
+    --role="roles/storage.legacyBucketReader"
 
   # 5. Allow Cloud Build Service Agent to impersonate / execute builds as this custom SA
   gcloud iam service-accounts add-iam-policy-binding "${CUSTOM_BUILD_SA}" \
