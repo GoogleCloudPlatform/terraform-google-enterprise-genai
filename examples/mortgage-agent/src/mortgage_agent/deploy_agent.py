@@ -701,7 +701,7 @@ def main() -> None:
                                 agent_id,
                                 "--mcp",
                                 "--mcp-filter",
-                                "legacy-dms corporate-email income-verification",
+                                "legacy-dms income-verification",
                             ],
                             env=env,
                             check=True,
