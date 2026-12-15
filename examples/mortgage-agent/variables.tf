@@ -93,6 +93,12 @@ variable "kms_prevent_destroy" {
   default     = true
 }
 
+variable "kms_key_rotation_period" {
+  description = "Rotation period for the KMS crypto key used to encrypt the state bucket (default: 90 days = 7776000s)."
+  type        = string
+  default     = "7776000s"
+}
+
 variable "bucket_force_destroy" {
   description = "When deleting a bucket, this boolean option will delete all contained objects. If false, Terraform will fail to delete buckets which contain objects."
   type        = bool
@@ -189,6 +195,18 @@ variable "mcp_ssl_certificate_id" {
   default     = null
 }
 
+variable "public_ca_mcp_subdomain" {
+  description = "Subdomain prefix for MCP endpoints in public_ca mode (default: 'mcp')."
+  type        = string
+  default     = "mcp"
+}
+
+variable "public_ca_internal_subdomain" {
+  description = "Subdomain prefix for internal regional endpoints in public_ca mode (default: 'internal')."
+  type        = string
+  default     = "internal"
+}
+
 # ==============================================================================
 # MCP SERVICES (CLOUD RUN)
 # ==============================================================================
@@ -198,17 +216,25 @@ variable "mcp_internal_dns_zone" {
     services. Attached to the VPC so workloads (and Agent Engine via DNS
     peering) resolve internally.
 
-    `domain` MUST be a real subdomain (typically "mcp.<dns_zone_domain>") so
-    Certificate Manager can issue a Google-managed regional cert that the
-    Agent Gateway will validate.
+    The subdomain prefix (default "mcp") is automatically prepended using `var.public_ca_mcp_subdomain`.
+    Specify `base_domain` (e.g., "mortgage.internal." or "example.com.").
   EOT
   type = object({
-    name   = optional(string, "mcp-server-internal")
-    domain = string
+    name        = optional(string, "mcp-server-internal")
+    base_domain = optional(string, "mortgage.internal.")
+    domain      = optional(string)
   })
   default = {
-    name   = "mcp-server-internal"
-    domain = "mcp.mortgage.internal."
+    name        = "mcp-server-internal"
+    base_domain = "mortgage.internal."
+  }
+  validation {
+    condition = (
+      var.mcp_internal_dns_zone == null ||
+      (var.mcp_internal_dns_zone.base_domain != null ? endswith(var.mcp_internal_dns_zone.base_domain, ".") : true) &&
+      (var.mcp_internal_dns_zone.domain != null ? endswith(var.mcp_internal_dns_zone.domain, ".") : true)
+    )
+    error_message = "mcp_internal_dns_zone domain and base_domain must end with a trailing dot (e.g. \"mortgage.internal.\")."
   }
 }
 

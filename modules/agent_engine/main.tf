@@ -105,13 +105,3 @@ resource "google_service_account_iam_member" "agent_identity_token_creator" {
   service_account_id = google_service_account.agent_mcp_invoker.name
   member             = local.agent_identity_principal
 }
-
-# =============================================================================
-# User IAM bindings
-# =============================================================================
-
-resource "google_project_iam_member" "aiplatform_admin" {
-  project = var.project_id
-  role    = "roles/aiplatform.user"
-  member  = "serviceAccount:${var.terraform_service_account}"
-}

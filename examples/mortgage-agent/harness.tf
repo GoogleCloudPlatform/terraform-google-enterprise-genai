@@ -13,9 +13,9 @@
 # limitations under the License.
 
 locals {
-  bucket_name = format("%s-%s", "tfstate", random_id.project_id_suffix.hex)
+  bucket_name = format("%s-%s-%s", var.project_id, "tfstate", random_id.project_id_suffix.hex)
 
-  kms_key_name            = "${var.project_id}-mortgage-key-${random_id.project_id_suffix.hex}"
+  kms_key_name            = "${var.project_id}-${var.name_prefix}-key-${random_id.project_id_suffix.hex}"
   terraform_state_kms_key = module.kms.keys[local.kms_key_name]
 }
 
@@ -143,9 +143,9 @@ module "kms" {
 
   project_id          = var.project_id
   location            = var.default_region
-  keyring             = "${var.project_id}-mortgage-keyring-${random_id.project_id_suffix.hex}"
+  keyring             = "${var.project_id}-${var.name_prefix}-keyring-${random_id.project_id_suffix.hex}"
   keys                = [local.kms_key_name]
-  key_rotation_period = "7776000s"
+  key_rotation_period = var.kms_key_rotation_period
 
   prevent_destroy = var.kms_prevent_destroy
 }

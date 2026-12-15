@@ -20,11 +20,42 @@ locals {
     : null
   )
 
-  mcp_internal_dns_domain_or_null = (
+  # Derives the effective domain for MCP private DNS resolution and routing:
+  # Automatically prepends var.public_ca_mcp_subdomain to base_domain (or dns_zone_domain in public_ca mode),
+  # guaranteeing consistent naming across Certificate Manager, Cloud DNS, ALB, and Agent Gateway
+  # without room for human error in prefix typing.
+  effective_mcp_internal_dns_domain = (
     var.mcp_internal_dns_zone != null
-    ? var.mcp_internal_dns_zone.domain
+    ? (
+        var.tls_mode == "public_ca" && var.dns_zone_domain != null
+        ? "${var.public_ca_mcp_subdomain}.${var.dns_zone_domain}"
+        : (
+            try(var.mcp_internal_dns_zone.base_domain, null) != null
+            ? "${var.public_ca_mcp_subdomain}.${var.mcp_internal_dns_zone.base_domain}"
+            : (
+                try(var.mcp_internal_dns_zone.domain, null) != null
+                ? (
+                    startswith(var.mcp_internal_dns_zone.domain, "${var.public_ca_mcp_subdomain}.")
+                    ? var.mcp_internal_dns_zone.domain
+                    : "${var.public_ca_mcp_subdomain}.${replace(var.mcp_internal_dns_zone.domain, "/^[^.]+[.]/", "")}"
+                  )
+                : "${var.public_ca_mcp_subdomain}.mortgage.internal."
+              )
+          )
+      )
     : null
   )
+
+  effective_mcp_internal_dns_zone = (
+    var.mcp_internal_dns_zone != null
+    ? {
+        name   = var.mcp_internal_dns_zone.name
+        domain = local.effective_mcp_internal_dns_domain
+      }
+    : null
+  )
+
+  mcp_internal_dns_domain_or_null = local.effective_mcp_internal_dns_domain
 
   _agent_gateway_dns_peering_domains = distinct(compact(concat(
     local.mcp_internal_dns_domain_or_null != null ? [local.mcp_internal_dns_domain_or_null] : [],
@@ -66,7 +97,7 @@ module "networking" {
   proxy_subnet_cidr   = var.proxy_subnet_cidr
   psc_subnet_cidr     = var.psc_subnet_cidr
 
-  mcp_internal_dns_zone = var.mcp_internal_dns_zone
+  mcp_internal_dns_zone = local.effective_mcp_internal_dns_zone
 
   psc_interface_subnet_cidr = var.psc_interface_subnet_cidr
 
@@ -157,8 +188,10 @@ module "certificates" {
   region          = var.default_region
   name_prefix     = var.name_prefix
   tls_mode        = var.tls_mode
-  dns_zone_domain = var.tls_mode == "public_ca" ? var.dns_zone_domain : null
-  mcp_dns_names   = var.mcp_dns_names
+  dns_zone_domain              = var.tls_mode == "public_ca" ? var.dns_zone_domain : null
+  mcp_dns_names                = var.mcp_dns_names
+  public_ca_mcp_subdomain      = var.public_ca_mcp_subdomain
+  public_ca_internal_subdomain = var.public_ca_internal_subdomain
 
   depends_on = [time_sleep.wait_enable_apis]
 }
@@ -190,8 +223,6 @@ module "model_armor" {
   request_template_id  = var.model_armor_request_template_id
   response_template_id = var.model_armor_response_template_id
 
-  terraform_service_account = var.terraform_service_account
-
   rai_filters = var.model_armor_rai_filters
 
   sdp_enforcement = var.model_armor_sdp_enforcement
@@ -219,7 +250,6 @@ module "agent_engine" {
   project_number = var.project_number
 
   org_id                    = var.org_id
-  terraform_service_account = var.terraform_service_account
 
   depends_on = [time_sleep.wait_enable_apis]
 }
@@ -256,7 +286,7 @@ module "mcp_internal_lb" {
   name_prefix        = var.name_prefix
   network_self_link  = module.networking.network_self_link
   subnet_self_link   = module.networking.subnet_self_link
-  dns_domain         = var.mcp_internal_dns_zone.domain
+  dns_domain         = local.effective_mcp_internal_dns_domain
   protocol           = var.mcp_lb_protocol
   ssl_certificate_id = local.provided_mcp_ssl_certificate_id != null ? local.provided_mcp_ssl_certificate_id : module.certificates[0].ssl_certificate_id
 
@@ -297,9 +327,9 @@ module "agent_gateway" {
   model_armor_request_template_id  = var.enable_model_armor ? module.model_armor[0].request_template_id : null
   model_armor_response_template_id = var.enable_model_armor ? module.model_armor[0].response_template_id : null
 
-  model_armor_authz_hosts = var.enable_model_armor && var.mcp_internal_dns_zone != null ? [
+  model_armor_authz_hosts = var.enable_model_armor && local.effective_mcp_internal_dns_domain != null ? [
     for svc in keys(var.mcp_services) :
-    "${svc}.${trimsuffix(var.mcp_internal_dns_zone.domain, ".")}"
+    "${svc}.${trimsuffix(local.effective_mcp_internal_dns_domain, ".")}"
   ] : []
 
   authz_extension_fail_open = var.agent_gateway_authz_fail_open

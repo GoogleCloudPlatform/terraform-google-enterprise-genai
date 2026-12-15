@@ -37,6 +37,11 @@ output "cloudbuild_bucket" {
   value       = google_storage_bucket.cloudbuild.name
 }
 
+output "bucket_mortgage_terraform_state" {
+  description = "GCS bucket name for Terraform state storage (referenced by README)."
+  value       = google_storage_bucket.terraform_state.name
+}
+
 # Networking Module Outputs
 output "vpc_id" {
   description = "The ID of the VPC network"
@@ -108,8 +113,8 @@ output "agent_mcp_invoker_email" {
 output "mcp_internal_dns_names" {
   description = "Map of MCP service key to its private DNS name (<service>.<domain>)."
   value = (
-    var.mcp_internal_dns_zone != null
-    ? { for k, _ in var.mcp_services : k => trimsuffix("${k}.${var.mcp_internal_dns_zone.domain}", ".") }
+    local.effective_mcp_internal_dns_domain != null
+    ? { for k, _ in var.mcp_services : k => trimsuffix("${k}.${local.effective_mcp_internal_dns_domain}", ".") }
     : null
   )
 }
@@ -229,7 +234,7 @@ output "psc_interface_dns_domain" {
 
 output "psc_interface_dns_peering_domain" {
   description = "DNS domain for PSC Interface DNS peering (pass to deploy_agent.py --dns-peering-domain)"
-  value       = var.mcp_internal_dns_zone != null ? var.mcp_internal_dns_zone.domain : null
+  value       = local.effective_mcp_internal_dns_domain
 }
 
 # Agent Gateway Outputs
