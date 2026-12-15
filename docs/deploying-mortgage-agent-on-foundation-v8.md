@@ -142,13 +142,28 @@ For these instructions, we assume:
 
 ---
 
-## Step 1: `4-projects` — Create Dedicated GenAI Agent Service Project and Enable Workload APIs
+## Deployment Options
+
+Choose one of the two deployment methods below to provision the infrastructure on top of the Foundation:
+
+- **[Option A: Deploy via Foundation CI/CD Pipeline (Recommended)](#option-a-deploy-via-foundation-cicd-pipeline-recommended)**: Uses automated Cloud Build CI/CD pipelines in Private Worker Pools with Git branch triggers (`plan` and `production`) managed through Cloud Source Repositories.
+- **[Option B: Direct Local Execution via Terraform CLI](#option-b-direct-local-execution-via-terraform-cli)**: Executes `terraform init`, `plan`, and `apply` locally from your workstation using privileged service account impersonation or local credentials.
+
+After completing either **Option A** or **Option B**, proceed directly to **[Step 4: Build and Deploy Workload Components (Cloud Run MCPs & ADK Agent)](#step-4-build-and-deploy-workload-components-cloud-run-mcps--adk-agent)**.
+
+---
+
+## Deploy via Foundation CI/CD Pipeline (Recommended)
+
+This workflow deploys all infrastructure stages through the Foundation's Git-driven Cloud Build pipelines.
+
+### Create Dedicated GenAI Agent Service Project and Enable Workload APIs
 
 All Google Cloud APIs and Service Account IAM roles must be enabled declaratively by the Foundation during Stage `4-projects`.
 
 Create a dedicated project definition file in `gcp-projects/modules/base_env/` for the GenAI / Mortgage Agent workload.
 
-### 1.1. Create `gcp-projects/modules/base_env/genai_agent_project.tf`
+#### Create `gcp-projects/modules/base_env/genai_agent_project.tf`
 
 Create `gcp-projects/modules/base_env/genai_agent_project.tf` with the `module "genai_agent_project"` resource, configuring `enable_cloudbuild_deploy = local.enable_cloudbuild_deploy`, `app_infra_pipeline_service_accounts = local.app_infra_pipeline_service_accounts`, the required `activate_apis`, and `sa_roles` granting permissions to the Cloud Build workspace service account:
 
@@ -291,7 +306,7 @@ resource "google_project_iam_member" "ncc_group_user" {
 }
 ```
 
-### 1.2. Export GenAI Project Outputs
+#### Export GenAI Project Outputs
 
 Add the outputs to `gcp-projects/modules/base_env/outputs.tf`:
 
@@ -321,7 +336,7 @@ output "genai_agent_project_number" {
 }
 ```
 
-### 1.3. If using Foundation CI/CD Pipeline, enable required APIs on the CI/CD project
+#### If using Foundation CI/CD Pipeline, enable required APIs on the CI/CD project
 
 Add the following APIs to `gcp-projects/business_unit_1/shared/shared.auto.tfvars` as the value of `activate_apis`:
 
@@ -333,11 +348,9 @@ Add the following APIs to `gcp-projects/business_unit_1/shared/shared.auto.tfvar
   ]
 ```
 
-### 1.4. Commit and Apply `4-projects`
+#### Commit and Apply `4-projects` via CI/CD Pipeline
 
 Apply the shared infrastructure pipeline first to provision the dedicated Cloud Source Repositories, Cloud Build triggers, and state buckets, followed by the service project:
-
-#### Option A: Deploy via Foundation CI/CD Pipeline (Recommended)
 
 1. **Trigger Plan**: Commit and push changes to the `plan` branch:
 
@@ -357,23 +370,7 @@ Apply the shared infrastructure pipeline first to provision the dedicated Cloud 
   git push origin production
   ```
 
-#### Option B: Direct Local Execution via Terraform CLI
-
-  ```bash
-  # 1. Apply BU1 Shared Infrastructure Pipeline
-  cd gcp-projects/business_unit_1/shared
-  terraform init
-  terraform plan
-  terraform apply
-
-  # 2. Apply BU1 Production Service Project
-  cd ../production
-  terraform init
-  terraform plan
-  terraform apply
-  ```
-
-### 1.5. Retrieve Service Project Number
+#### Retrieve Service Project Number
 
 Initialize Terraform in the production environment and retrieve the newly provisioned service project number to be used in Step 2 for VPC Service Controls:
 
@@ -388,13 +385,13 @@ Initialize Terraform in the production environment and retrieve the newly provis
 
 ---
 
-## Step 2: `1-org` — Configure Workload VPC-SC Ingress & Egress Rules
+### `1-org` — Configure Workload VPC-SC Ingress & Egress Rules
 
 All VPC Service Controls perimeter configurations should be governed exclusively by the Foundation in `1-org`.
 
-When VPC Service Controls are enforced in the Foundation perimeter (`enforce_vpcsc = true`), declare the required ingress rules for Cloud Build Private Worker Pools, Agent Gateway, Vertex AI, and Model Armor in `gcp-org/envs/shared/terraform.tfvars`, using the `SERVICE_PROJECT_NUMBER` obtained in Step 1.5.
+When VPC Service Controls are enforced in the Foundation perimeter (`enforce_vpcsc = true`), declare the required ingress rules for Cloud Build Private Worker Pools, Agent Gateway, Vertex AI, and Model Armor in `gcp-org/envs/shared/terraform.tfvars`, using the `SERVICE_PROJECT_NUMBER` obtained in Step A.1.5.
 
-### 2.1. Update `gcp-org/envs/shared/terraform.tfvars`
+#### Update `gcp-org/envs/shared/terraform.tfvars`
 
 Add the `genai_agent_private_workerpool_deployment` rule to `ingress_policies_map` (and `ingress_policies_dry_run_map`):
 
@@ -469,9 +466,7 @@ ingress_policies_map = {
 > [!NOTE]
 > Replace `SERVICE_PROJECT_NUMBER` with the numeric ID of your target service project retrieved in Step 1.5 (e.g., `123456789012`).
 
-### 2.2. Commit and Apply `1-org`
-
-#### Option A: Deploy via Foundation CI/CD Pipeline (Recommended)
+#### Commit and Apply `1-org` via CI/CD Pipeline
 
 1. **Trigger Plan**: Commit and push changes to the `plan` branch:
 
@@ -492,23 +487,13 @@ ingress_policies_map = {
   cd ../
   ```
 
-#### Option B: Direct Local Execution via Terraform CLI
-
-  ```bash
-  cd gcp-org/envs/shared
-  terraform init
-  terraform plan
-  terraform apply
-  cd ../../../
-  ```
-
 ---
 
-## Step 3: Deploy Mortgage Agent Infrastructure with NCC Spoke in `bu1-example-app`
+### Deploy Mortgage Agent Infrastructure with NCC Spoke in `bu1-example-app` via Pipeline
 
 The Mortgage Agent infrastructure is deployed within Business Unit 1 (`bu1-example-app`) using the dedicated Cloud Source Repositories and Cloud Build Private Worker Pool created by Foundation Stage `4-projects/business_unit_1/shared`.
 
-### 3.1. Retrieve Pipeline & Infrastructure Information
+#### Retrieve Pipeline & Infrastructure Information
 
 Initialize Terraform in the respective Foundation directories and retrieve the pipeline, service project, and NCC Hub details:
 
@@ -532,7 +517,7 @@ Initialize Terraform in the respective Foundation directories and retrieve the p
   echo "NCC Hub Project ID:     ${NCC_HUB_PROJECT_ID}"
   ```
 
-### 3.2. Initialize the Policy Library Repository (If not already initialized)
+#### Initialize the Policy Library Repository (If not already initialized)
 
   ```bash
   gcloud source repos clone gcp-policies gcp-policies-app-infra --project=${INFRA_PIPELINE_PROJECT_ID}
@@ -547,7 +532,7 @@ Initialize Terraform in the respective Foundation directories and retrieve the p
   cd ..
   ```
 
-### 3.3. Clone and Copy Mortgage Agent Example into the Repository
+#### Clone and Copy Mortgage Agent Example into the Repository
 
 Clone the application infrastructure repository (`bu1-example-app`) created by Foundation Stage `4-projects`, and copy the Mortgage Agent example as a module under `modules/mortgage-agent/`.
 
@@ -578,7 +563,7 @@ Clone the application infrastructure repository (`bu1-example-app`) created by F
 > This applies to modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
 > *(Until `0.13.0` is published, point `source` to the `refactor/rm-local-exec` branch using `git::https://...//modules/<module_name>?ref=refactor/rm-local-exec` and omit `version`.)*
 
-### 3.4. Configure Remote State and Instantiate Mortgage Agent Module in `bu1-example-app`
+#### Configure Remote State and Instantiate Mortgage Agent Module in `bu1-example-app`
 
 To avoid hardcoded project IDs and Service Accounts, configure `business_unit_1/production/remote.tf` to extract `hub_project_id`, `hub`, `group`, and `org_id` directly from `projects_env` (`data.terraform_remote_state.projects_env.outputs`), and retrieve the application pipeline service account from the shared pipeline state (`business_unit_shared`).
 
@@ -619,7 +604,7 @@ data "terraform_remote_state" "business_unit_shared" {
 }
 ```
 
-##### 2. Instantiate Mortgage Agent Module & NCC Spoke in `business_unit_1/production/main.tf`
+##### Instantiate Mortgage Agent Module & NCC Spoke in `business_unit_1/production/main.tf`
 
 Add the `module "mortgage_agent"` and `google_network_connectivity_spoke` resources:
 
@@ -702,7 +687,7 @@ resource "google_network_connectivity_spoke" "mortgage_agent_spoke" {
 }
 ```
 
-### 3.5. Export Module Outputs
+#### Export Module Outputs
 
 Add the following outputs to `business_unit_1/production/outputs.tf` *(keep the existing `output "region"` already defined by the Foundation — do not duplicate it)*:
 
@@ -743,7 +728,7 @@ output "artifact_registry_repository_id" {
 }
 ```
 
-### 3.6. Trigger Automated Plan and Apply via Git
+#### Trigger Automated Plan and Apply via Git
 
 1. **Trigger Terraform Plan**: Push to the `plan` branch to trigger an automated `terraform plan` in the Cloud Build Private Worker Pool:
 
@@ -767,9 +752,118 @@ Cloud Build runs the apply step within the private worker pool, provisioning the
 
 ---
 
-## Step 4: Build and Deploy Workload Components (Cloud Run MCPs & ADK Agent)
+## Running Terraform locally
 
-### 4.1. Retrieve Deployment Outputs
+This workflow deploys all infrastructure stages directly from your local terminal using `terraform init`, `plan`, and `apply` with privileged Service Account credentials or impersonation.
+
+### Create Dedicated GenAI Agent Service Project and Enable Workload APIs
+
+#### Create Project Definition and Outputs
+
+1. Create `gcp-projects/modules/base_env/genai_agent_project.tf` with the `module "genai_agent_project"` resource as described in [Step A.1.1](#a11-create-gcp-projectsmodulesbase_envgenai_agent_projecttf).
+2. Add the outputs to `gcp-projects/modules/base_env/outputs.tf` and `gcp-projects/business_unit_1/production/outputs.tf` as shown in [Step A.1.2](#a12-export-genai-project-outputs).
+
+#### Apply `4-projects` Locally via Terraform CLI
+
+Apply the shared infrastructure pipeline first, followed by the production service project:
+
+  ```bash
+  # 1. Apply BU1 Shared Infrastructure Pipeline
+  cd gcp-projects/business_unit_1/shared
+  terraform init
+  terraform plan
+  terraform apply
+
+  # 2. Apply BU1 Production Service Project
+  cd ../production
+  terraform init
+  terraform plan
+  terraform apply
+  ```
+
+#### Retrieve Service Project Number
+
+Retrieve the newly provisioned service project number for VPC-SC configuration:
+
+  ```bash
+  export SERVICE_PROJECT_ID=$(terraform output -raw genai_agent_project_id)
+  export SERVICE_PROJECT_NUMBER=$(terraform output -raw genai_agent_project_number)
+
+  echo "GenAI Service Project ID:     ${SERVICE_PROJECT_ID}"
+  echo "GenAI Service Project Number: ${SERVICE_PROJECT_NUMBER}"
+  ```
+
+---
+
+### Configure Workload VPC-SC Ingress & Egress Rules
+
+#### B.2.1. Update `gcp-org/envs/shared/terraform.tfvars`
+Add the `genai_agent_private_workerpool_deployment` ingress rule to `gcp-org/envs/shared/terraform.tfvars` using the `SERVICE_PROJECT_NUMBER` obtained in Step B.1.3, as described in [Step A.2.1](#a21-update-gcp-orgenvssharedterraformtfvars).
+
+#### Apply `1-org` Locally via Terraform CLI
+Execute `terraform apply` in the organization shared environment:
+
+  ```bash
+  cd gcp-org/envs/shared
+  terraform init
+  terraform plan
+  terraform apply
+  cd ../../../
+  ```
+
+---
+
+### Deploy Mortgage Agent Infrastructure with NCC Spoke in `bu1-example-app`
+
+#### Retrieve Infrastructure Information
+Initialize and retrieve the service project and NCC Hub outputs from `gcp-projects`:
+
+  ```bash
+  export SERVICE_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
+  export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
+  export NCC_HUB_URI=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw ncc_hub_uri)
+  export NCC_SPOKE_GROUP=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw ncc_spoke_group 2>/dev/null || echo "default")
+  export NCC_HUB_PROJECT_ID=$(echo "${NCC_HUB_URI}" | cut -d'/' -f2)
+
+  echo "Service Project:        ${SERVICE_PROJECT_ID} (${SERVICE_PROJECT_NUMBER})"
+  echo "NCC Hub URI:            ${NCC_HUB_URI}"
+  echo "NCC Spoke Group:        ${NCC_SPOKE_GROUP}"
+  echo "NCC Hub Project ID:     ${NCC_HUB_PROJECT_ID}"
+  ```
+
+#### Copy Mortgage Agent Module into `bu1-example-app`
+Copy the Mortgage Agent example into `bu1-example-app/modules/mortgage-agent/`:
+
+  ```bash
+  cd bu1-example-app
+  mkdir -p modules/mortgage-agent
+  cp -RT ../terraform-google-enterprise-genai/examples/mortgage-agent/ modules/mortgage-agent/
+  rm -f modules/mortgage-agent/providers.tf modules/mortgage-agent/backend.tf*
+  ```
+
+#### Configure Remote State and Instantiate Module
+1. Configure `business_unit_1/production/remote.tf` as shown in [Step A.3.4.1](#1-update-business_unit_1productionremotetf).
+2. Instantiate `module "mortgage_agent"` with `tls_mode = "self_signed"` and `google_network_connectivity_spoke` in `business_unit_1/production/main.tf` as shown in [Step A.3.4.2](#2-instantiate-mortgage-agent-module--ncc-spoke-in-business_unit_1productionmaintf).
+
+#### Export Module Outputs
+Add the outputs to `business_unit_1/production/outputs.tf` as shown in [Step A.3.5](#a35-export-module-outputs).
+
+#### Execute Terraform Init, Plan, and Apply Locally
+Run Terraform directly from `business_unit_1/production`:
+
+  ```bash
+  cd business_unit_1/production
+  terraform init
+  terraform plan -input=false -out=mortgage.tfplan
+  terraform apply mortgage.tfplan
+  cd ../../../
+  ```
+
+---
+
+## Build and Deploy Workload Components (Cloud Run MCPs & ADK Agent)
+
+### Retrieve Deployment Outputs
 
 Run the following commands from your parent workspace directory to retrieve the deployment outputs from the Foundation and `bu1-example-app` Terraform states:
 
@@ -800,7 +894,7 @@ Run the following commands from your parent workspace directory to retrieve the 
 
 ---
 
-### 4.2. Build and Deploy Cloud Run MCP Tools via Skaffold
+### Build and Deploy Cloud Run MCP Tools via Skaffold
 
 Navigate to the directory containing the mortgage agent code and deployment manifests:
 
@@ -808,7 +902,7 @@ Navigate to the directory containing the mortgage agent code and deployment mani
   cd bu1-example-app/modules/mortgage-agent
   ```
 
-#### 4.2.1. Configure Custom Cloud Build Service Account
+#### Configure Custom Cloud Build Service Account
 
 > [!IMPORTANT]
 > In an enterprise environment deployed on top of **Terraform Example Foundation**, Google Cloud default service accounts (such as `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` or `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com`) cannot and must not be used due to organization policies (e.g. `iam.automaticIamGrantsForDefaultServiceAccounts`) and least-privilege security controls.
@@ -874,7 +968,7 @@ In `skaffold.yaml.tmpl`, ensure each `googleCloudBuild` block references `servic
     serviceAccount: projects/${PROJECT_ID}/serviceAccounts/${CUSTOM_BUILD_SA}
   ```
 
-#### 4.2.2. Render Manifests and Execute Skaffold Run
+#### Render Manifests and Execute Skaffold Run
 
 Render the template files and run `skaffold run` to build and deploy the MCP containers:
 
@@ -892,7 +986,7 @@ Render the template files and run `skaffold run` to build and deploy the MCP con
   gcloud run services list --project=${PROJECT_ID} --region=${REGION}
   ```
 
-### 4.3. Deploy the ADK Agent to Agent Runtime (Reasoning Engine)
+### Deploy the ADK Agent to Agent Runtime (Reasoning Engine)
 
 1. Grant all Agents the IAP Egressor role on initial bootstrap endpoints:
 
@@ -926,7 +1020,7 @@ Render the template files and run `skaffold run` to build and deploy the MCP con
   cd ../../
   ```
 
-### 4.4. Grant Fine-Grained per-MCP Egress Policies
+### Grant Fine-Grained per-MCP Egress Policies
 
 1. **Unconditional grant for Read-Only tools**:
 
@@ -951,9 +1045,9 @@ Render the template files and run `skaffold run` to build and deploy the MCP con
 
 ---
 
-## Step 5: Verification, Guardrails Testing & Observability
+## Verification, Guardrails Testing & Observability
 
-### 5.1. Test the Agent in Agent Platform Console (Playground)
+### Test the Agent in Agent Platform Console (Playground)
 
 1. Open the [Agent Platform Deployments](https://console.cloud.google.com/agent-platform/runtimes) page in Google Cloud Console.
 2. Select the `mortgage-agent` runtime and open the **Playground** tab.
@@ -967,7 +1061,7 @@ Render the template files and run `skaffold run` to build and deploy the MCP con
    - The agent calls `legacy-dms` and `income-verification` through Agent Gateway.
    - Model Armor DLP sanitization automatically redacts all Social Security Numbers (`[US_SOCIAL_SECURITY_NUMBER]`).
 
-### 5.2. Enforce IAP Authorization (Blocking Unauthorized Operations)
+### Enforce IAP Authorization (Blocking Unauthorized Operations)
 
 1. While in `DRY_RUN`, test sending an email:
   ```text
@@ -993,7 +1087,7 @@ Render the template files and run `skaffold run` to build and deploy the MCP con
 
 3. Re-run the email prompt in the Playground. The Agent Gateway now evaluates the CEL condition, blocks the write action, and returns an authorization denial.
 
-### 5.3. Inspect Distributed Tracing & Observability
+### Inspect Distributed Tracing & Observability
 
 In the Agent Platform Console Playground side-panel:
 - Open **Trace** to view OpenTelemetry spans across the agent, Agent Gateway, IAP `REQUEST_AUTHZ`, and Model Armor `CONTENT_AUTHZ`.
@@ -1001,9 +1095,9 @@ In the Agent Platform Console Playground side-panel:
 
 ---
 
-## Teardown and Cleanup
+## Teardown and Cleanup (Optional)
 
-### 1. Delete Agent Runtime Instance
+### Delete Agent Runtime Instance
 
   ```bash
   curl -X DELETE \
@@ -1011,10 +1105,29 @@ In the Agent Platform Console Playground side-panel:
     "https://${REGION}-aiplatform.googleapis.com/v1/projects/${PROJECT_ID}/locations/${REGION}/reasoningEngines/${AGENT_ID}?force=true"
   ```
 
-### 2. Destroy Mortgage Agent Infrastructure
+### Destroy Mortgage Agent Infrastructure
 
-Remove the `module "mortgage_agent"`, `google_network_connectivity_spoke`, and `google_network_connectivity_hub_iam_member` resources (and the related outputs) from `bu1-example-app/business_unit_1/production`, then commit to the `plan` branch and merge into `production` so the application pipeline destroys the resources.
+#### Option A (CI/CD Pipeline):
+Remove the `module "mortgage_agent"`, `google_network_connectivity_spoke`, and related outputs from `bu1-example-app/business_unit_1/production`, then commit to the `plan` branch and merge into `production` so the Cloud Build pipeline destroys the resources:
 
-### 3. Teardown Foundation (Optional)
+  ```bash
+  cd bu1-example-app
+  git checkout plan
+  git add business_unit_1/production/
+  git commit -m "feat: teardown mortgage agent infrastructure"
+  git push origin plan
 
-If tearing down the test environment, run the Foundation deployer with `-destroy` or follow the reverse teardown sequence (`4-projects` -> `3-networks` -> `2-environments` -> `1-org` -> `0-bootstrap`).
+  # After verifying the plan build
+  git checkout production
+  git merge plan
+  git push origin production
+  ```
+
+#### Option B (Terraform CLI):
+Run `terraform destroy` directly from the production environment directory:
+
+  ```bash
+  cd bu1-example-app/business_unit_1/production
+  terraform destroy
+  cd ../../../
+  ```
