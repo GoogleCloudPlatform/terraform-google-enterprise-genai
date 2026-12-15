@@ -123,7 +123,7 @@ resource "google_certificate_manager_certificate" "internal_regional" {
 # ==============================================================================
 
 resource "tls_private_key" "ca" {
-  count       = local.is_self_signed ? 1 : 0
+  count = local.is_self_signed ? 1 : 0
 
   algorithm   = var.ca_private_key_algorithm
   rsa_bits    = var.ca_private_key_algorithm == "RSA" ? var.ca_rsa_bits : null

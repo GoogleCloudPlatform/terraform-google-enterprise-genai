@@ -27,31 +27,31 @@ locals {
   effective_mcp_internal_dns_domain = (
     var.mcp_internal_dns_zone != null
     ? (
-        var.tls_mode == "public_ca" && var.dns_zone_domain != null
-        ? "${var.public_ca_mcp_subdomain}.${var.dns_zone_domain}"
+      var.tls_mode == "public_ca" && var.dns_zone_domain != null
+      ? "${var.public_ca_mcp_subdomain}.${var.dns_zone_domain}"
+      : (
+        try(var.mcp_internal_dns_zone.base_domain, null) != null
+        ? "${var.public_ca_mcp_subdomain}.${var.mcp_internal_dns_zone.base_domain}"
         : (
-            try(var.mcp_internal_dns_zone.base_domain, null) != null
-            ? "${var.public_ca_mcp_subdomain}.${var.mcp_internal_dns_zone.base_domain}"
-            : (
-                try(var.mcp_internal_dns_zone.domain, null) != null
-                ? (
-                    startswith(var.mcp_internal_dns_zone.domain, "${var.public_ca_mcp_subdomain}.")
-                    ? var.mcp_internal_dns_zone.domain
-                    : "${var.public_ca_mcp_subdomain}.${replace(var.mcp_internal_dns_zone.domain, "/^[^.]+[.]/", "")}"
-                  )
-                : "${var.public_ca_mcp_subdomain}.mortgage.internal."
-              )
+          try(var.mcp_internal_dns_zone.domain, null) != null
+          ? (
+            startswith(var.mcp_internal_dns_zone.domain, "${var.public_ca_mcp_subdomain}.")
+            ? var.mcp_internal_dns_zone.domain
+            : "${var.public_ca_mcp_subdomain}.${replace(var.mcp_internal_dns_zone.domain, "/^[^.]+[.]/", "")}"
           )
+          : "${var.public_ca_mcp_subdomain}.mortgage.internal."
+        )
       )
+    )
     : null
   )
 
   effective_mcp_internal_dns_zone = (
     var.mcp_internal_dns_zone != null
     ? {
-        name   = var.mcp_internal_dns_zone.name
-        domain = local.effective_mcp_internal_dns_domain
-      }
+      name   = var.mcp_internal_dns_zone.name
+      domain = local.effective_mcp_internal_dns_domain
+    }
     : null
   )
 
@@ -74,7 +74,7 @@ locals {
 }
 
 module "agent_observability" {
-  source  = "../../modules/observability"
+  source = "../../modules/observability"
 
 
   project_id       = var.project_id
@@ -84,7 +84,7 @@ module "agent_observability" {
 }
 
 module "networking" {
-  source  = "../../modules/networking"
+  source = "../../modules/networking"
 
 
   project_id  = var.project_id
@@ -180,13 +180,13 @@ resource "google_storage_bucket_iam_member" "cloudbuild_service_agent" {
 # ==============================================================================
 
 module "certificates" {
-  source  = "../../modules/certificates"
-  count   = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
+  source = "../../modules/certificates"
+  count  = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
 
-  project_id      = var.project_id
-  region          = var.default_region
-  name_prefix     = var.name_prefix
-  tls_mode        = var.tls_mode
+  project_id                   = var.project_id
+  region                       = var.default_region
+  name_prefix                  = var.name_prefix
+  tls_mode                     = var.tls_mode
   dns_zone_domain              = var.tls_mode == "public_ca" ? var.dns_zone_domain : null
   mcp_dns_names                = var.mcp_dns_names
   public_ca_mcp_subdomain      = var.public_ca_mcp_subdomain
@@ -196,8 +196,8 @@ module "certificates" {
 }
 
 module "dns" {
-  count   = var.tls_mode == "public_ca" && local.provided_mcp_ssl_certificate_id == null && var.dns_zone_domain != null ? 1 : 0
-  source  = "../../modules/dns"
+  count  = var.tls_mode == "public_ca" && local.provided_mcp_ssl_certificate_id == null && var.dns_zone_domain != null ? 1 : 0
+  source = "../../modules/dns"
 
   project_id      = var.project_id
   dns_zone_domain = var.dns_zone_domain
@@ -210,8 +210,8 @@ module "dns" {
 }
 
 module "model_armor" {
-  count   = var.enable_model_armor ? 1 : 0
-  source  = "../../modules/model_armor"
+  count  = var.enable_model_armor ? 1 : 0
+  source = "../../modules/model_armor"
 
 
   project_id = var.project_id
@@ -241,18 +241,18 @@ module "model_armor" {
 }
 
 module "agent_engine" {
-  source  = "../../modules/agent_engine"
+  source = "../../modules/agent_engine"
 
   project_id     = var.project_id
   project_number = var.project_number
 
-  org_id                    = var.org_id
+  org_id = var.org_id
 
   depends_on = [time_sleep.wait_enable_apis]
 }
 
 module "mcp_services" {
-  source  = "../../modules/mcp_cloud_run"
+  source = "../../modules/mcp_cloud_run"
 
   project_id              = var.project_id
   project_number          = var.project_number
@@ -274,7 +274,7 @@ resource "google_compute_address" "mcp_lb_in_agent_gw_subnet" {
 }
 
 module "mcp_internal_lb" {
-  source  = "../../modules/mcp_internal_lb"
+  source = "../../modules/mcp_internal_lb"
 
   project_id         = var.project_id
   region             = var.default_region
@@ -299,7 +299,7 @@ module "mcp_internal_lb" {
 }
 
 module "agent_gateway" {
-  source  = "../../modules/agent_gateway"
+  source = "../../modules/agent_gateway"
 
   providers = {
     google      = google
@@ -348,7 +348,7 @@ resource "google_dns_record_set" "mcp_service" {
 
 
 module "agent_registry_endpoints" {
-  source  = "../../modules/agent_registry"
+  source = "../../modules/agent_registry"
 
   project_id = var.project_id
   location   = var.default_region
