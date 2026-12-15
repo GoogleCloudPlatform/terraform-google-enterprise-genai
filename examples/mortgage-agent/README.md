@@ -183,7 +183,8 @@ All subsequent steps assume you are running them from the `examples/mortgage-age
    export MCP_INVOKER_SA=$(terraform output -raw agent_mcp_invoker_email)
    export AGENT_GATEWAY_ID=$(terraform output -raw agent_gateway_id)
    export BUCKET_NAME=$(terraform output -raw cloudbuild_bucket)
-   export DOMAIN_NAME=$(terraform output -raw mcp_internal_dns_domain | sed 's/^mcp\.//; s/\.$//')
+   export DOMAIN_NAME=$(terraform output -raw mcp_internal_dns_domain | sed 's/\.$//')
+   export REPOSITORY_ID=$(terraform output -raw artifact_registry_repository_id)
    ```
 
 ## Build and deploy the MCP servers to Cloud Run
@@ -193,9 +194,9 @@ The three MCP servers are built from source, pushed to Artifact Registry, and de
 1. Substitute the template values:
 
    ```bash
-   envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME}' < skaffold.yaml.tmpl > skaffold.yaml
+   envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME} ${REPOSITORY_ID}' < skaffold.yaml.tmpl > skaffold.yaml
    for f in cloud_run/*.yaml.tmpl; do
-     envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${DOMAIN_NAME}' < "$f" > "${f%.tmpl}"
+     envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${DOMAIN_NAME} ${REPOSITORY_ID}' < "$f" > "${f%.tmpl}"
    done
    ```
 
@@ -430,6 +431,7 @@ If you followed the optional step to move your state to GCS, follow these steps 
 | kms\_key\_rotation\_period | Rotation period for the KMS crypto key used to encrypt the state bucket (default: 90 days = 7776000s). | `string` | `"7776000s"` | no |
 | kms\_prevent\_destroy | If set to true, delete KMS keyring and keys when destroying the module; otherwise, destroying the module will fail if KMS keys are present. | `bool` | `true` | no |
 | mcp\_dns\_names | List of domains (SAN) for the TLS certificate of the MCP servers when tls\_mode = 'self\_signed' | `list(string)` | <pre>[<br>  "mcp.mortgage.internal",<br>  "*.mcp.mortgage.internal",<br>  "*.mortgage.internal"<br>]</pre> | no |
+| mcp\_dns\_record\_ttl | TTL in seconds for MCP private Cloud DNS A records. | `number` | `60` | no |
 | mcp\_internal\_dns\_zone | Private DNS zone hosting <service>.<domain> A records for the MCP Cloud Run<br>services. Attached to the VPC so workloads (and Agent Engine via DNS<br>peering) resolve internally.<br><br>The subdomain prefix (default "mcp") is automatically prepended using `var.public_ca_mcp_subdomain`.<br>Specify `base_domain` (e.g., "mortgage.internal." or "example.com."). | <pre>object({<br>    name        = optional(string, "mcp-server-internal")<br>    base_domain = optional(string, "mortgage.internal.")<br>    domain      = optional(string)<br>  })</pre> | <pre>{<br>  "base_domain": "mortgage.internal.",<br>  "name": "mcp-server-internal"<br>}</pre> | no |
 | mcp\_lb\_protocol | Front-end protocol for the MCP internal Application LB. With HTTPS, the LB<br>serves a Google-managed regional cert for *.mcp.<dns\_zone\_domain>; otherwise<br>it falls back to an auto-generated self-signed cert for *.<mcp\_internal\_dns\_zone.domain><br>(note: not validatable by Agent Gateway today). | `string` | `"HTTPS"` | no |
 | mcp\_services | Map of MCP service name to deployment configuration. The map key becomes the Cloud Run service name AND the URL-mask token (e.g. legacy-dms.<mcp\_internal\_dns\_zone.domain> -> Cloud Run service 'legacy-dms'). | <pre>map(object({<br>    image              = string<br>    container_port     = optional(number, 8080)<br>    otel_service_name  = optional(string)<br>    min_instance_count = optional(number, 0)<br>    max_instance_count = optional(number, 3)<br>    cpu                = optional(string, "1")<br>    memory             = optional(string, "512Mi")<br>    env                = optional(map(string), {})<br>  }))</pre> | `{}` | no |
@@ -457,7 +459,7 @@ If you followed the optional step to move your state to GCS, follow these steps 
 | psc\_subnet\_cidr | CIDR range for the Private Service Connect subnet | `string` | `"10.10.0.0/24"` | no |
 | public\_ca\_internal\_subdomain | Subdomain prefix for internal regional endpoints in public\_ca mode (default: 'internal'). | `string` | `"internal"` | no |
 | public\_ca\_mcp\_subdomain | Subdomain prefix for MCP endpoints in public\_ca mode (default: 'mcp'). | `string` | `"mcp"` | no |
-| subnet\_name | Name of the primary subnet | `string` | `"mcp-subnet-us-central1"` | no |
+| subnet\_name | Name of the primary subnet | `string` | `"mcp-subnet"` | no |
 | terraform\_service\_account | The email address of the service account that will run the Terraform code granted roles: discoveryengine.admin always; modelarmor.admin and modelarmor.floorSettingsAdmin when enable\_model\_armor; aiplatform.user (e.g. ["serviceAccount:your\_user@example.com"]) | `string` | n/a | yes |
 | tls\_mode | TLS certificate provisioning mode: 'self\_signed' (default, uses private CA + TrustConfig) or 'public\_ca' (uses Certificate Manager + DNS-01 authorizations with public domain). | `string` | `"self_signed"` | no |
 | vpc\_name | Name of the VPC network | `string` | `"gateway-vpc"` | no |
@@ -477,6 +479,7 @@ If you followed the optional step to move your state to GCS, follow these steps 
 | agent\_mcp\_invoker\_email | Email of the SA agents impersonate when invoking MCP Cloud Run services. Pass to deploy\_agent.py via --mcp-invoker-sa or $MCP\_INVOKER\_SA\_EMAIL. |
 | agent\_registry\_service\_ids | Map of registered Agent Registry service resource IDs, keyed by service\_id |
 | artifact\_registry\_id | The Artifact Registry repository ID |
+| artifact\_registry\_repository\_id | The Artifact Registry repository ID (short name) |
 | artifact\_registry\_url | The Artifact Registry repository URL for docker push/pull |
 | bucket\_mortgage\_terraform\_state | GCS bucket name for Terraform state storage (referenced by README). |
 | cloudbuild\_bucket | Cloud Build MCPs bucket name. |
