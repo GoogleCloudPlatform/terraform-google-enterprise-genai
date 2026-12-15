@@ -129,7 +129,7 @@ variable "vpc_name" {
 variable "subnet_name" {
   description = "Name of the primary subnet"
   type        = string
-  default     = "mcp-subnet-us-central1"
+  default     = "mcp-subnet"
 }
 
 variable "primary_subnet_cidr" {
@@ -236,6 +236,12 @@ variable "mcp_internal_dns_zone" {
     )
     error_message = "mcp_internal_dns_zone domain and base_domain must end with a trailing dot (e.g. \"mortgage.internal.\")."
   }
+}
+
+variable "mcp_dns_record_ttl" {
+  description = "TTL in seconds for MCP private Cloud DNS A records."
+  type        = number
+  default     = 60
 }
 
 variable "mcp_services" {

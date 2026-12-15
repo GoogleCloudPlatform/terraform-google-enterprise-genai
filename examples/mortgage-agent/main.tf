@@ -342,7 +342,7 @@ resource "google_dns_record_set" "mcp_service" {
   managed_zone = module.networking.mcp_internal_dns_zone_name
   name         = "${each.key}.${module.networking.mcp_internal_dns_domain}"
   type         = "A"
-  ttl          = 60
+  ttl          = var.mcp_dns_record_ttl
   rrdatas      = [module.mcp_internal_lb.ip_address]
 }
 

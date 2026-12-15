@@ -21,7 +21,7 @@ build:
   tagPolicy:
     inputDigest: {}
   artifacts:
-    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/gateway-docker/legacy-dms
+    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/legacy-dms
       context: src/legacy-dms
       docker:
         dockerfile: Dockerfile
@@ -63,7 +63,7 @@ build:
   tagPolicy:
     inputDigest: {}
   artifacts:
-    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/gateway-docker/income-verification-api
+    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/income-verification-api
       context: src/income-verification-api
       docker:
         dockerfile: Dockerfile
@@ -105,7 +105,7 @@ build:
   tagPolicy:
     inputDigest: {}
   artifacts:
-    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/gateway-docker/corporate-email
+    - image: ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/corporate-email
       context: src/corporate-email
       docker:
         dockerfile: Dockerfile
