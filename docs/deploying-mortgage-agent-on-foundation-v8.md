@@ -94,11 +94,11 @@ flowchart TD
 > ```
 > To deploy only the `production` environment, set `production_only_deploy = true` in `global.tfvars`.
 
-### Public DNS Domain and Cloud DNS Zone (Required for Certificate Manager)
-The Internal Application Load Balancer uses a Google-managed regional certificate issued via Certificate Manager with DNS-01 authorization. You must own or control a public DNS domain (e.g., `mortgage.example.com` or `agent.example.com`) and **create the corresponding public Cloud DNS managed zone in the GenAI service project (`genai_agent_project_id`) before running `terraform apply` in Step 3.6**, because the `dns` module looks up the zone using a `google_dns_managed_zone` data source.
+### TLS Certificates and DNS Configuration (Self-Signed Mode)
+By default, this deployment uses **self-signed certificates** (`tls_mode = "self_signed"`). In this mode, Terraform automatically creates a private Certificate Authority (CA), provisions an internal SSL certificate covering the private domain (`mcp.mortgage.internal`), and configures Certificate Manager `TrustConfig` so that Agent Gateway trusts the internal certificate natively. **No public domain or public Cloud DNS zone is required.**
 
 > [!NOTE]
-> Make sure the domain and zone name are finalized before the first `terraform apply`. Changing `dns_zone_domain` after the regional `google_certificate_manager_dns_authorization` resources are created can cause `409 ALREADY_EXISTS` errors until the old certificate chain and DNS authorizations are removed.
+> If you optionally prefer to use Google-managed public certificates validated via Certificate Manager (DNS-01), you can set `tls_mode = "public_ca"` and provide a public `dns_zone_domain` and `dns_zone_name`.
 
 ### Organization Policy Exception for Agent Gateway (`constraints/iam.allowedPolicyMemberDomains`)
 The `agent_gateway` module grants project IAM roles (`roles/modelarmor.user`, `roles/modelarmor.calloutUser`, and `roles/serviceusage.serviceUsageConsumer`) to the Google-managed Service Extensions service agent (`service-<TENANT_PROJECT_NUMBER>@gcp-sa-dep.iam.gserviceaccount.com`), which belongs to a Google-managed organization. Because Terraform Example Foundation enforces Domain Restricted Sharing (`constraints/iam.allowedPolicyMemberDomains`), you must configure a project-level override or exception for the GenAI service project (`genai_agent_project_id`) before applying Step 3.6.
@@ -549,7 +549,11 @@ Initialize Terraform in the respective Foundation directories and retrieve the p
 
 ### 3.3. Clone and Copy Mortgage Agent Example into the Repository
 
-Clone the application infrastructure repository (`bu1-example-app`) created by Foundation Stage `4-projects`, and copy the Mortgage Agent example as a module under `modules/mortgage-agent/`:
+Clone the application infrastructure repository (`bu1-example-app`) created by Foundation Stage `4-projects`, and copy the Mortgage Agent example as a module under `modules/mortgage-agent/`.
+
+> [!TIP]
+> **Self-Signed Certificate Mode**:
+> This deployment is configured to use **self-signed certificates** (`tls_mode = "self_signed"`). Terraform will provision a private Certificate Authority (CA), generate the TLS certificates for the private domain (`mcp.mortgage.internal`), and configure Certificate Manager `TrustConfig` so that Agent Gateway trusts the Internal Load Balancer natively without needing a public domain.
 
   ```bash
   # Clone the infrastructure repository
@@ -604,16 +608,6 @@ locals {
   )
 }
 
-data "terraform_remote_state" "projects_env" {
-  backend = "gcs"
-
-  config = {
-    bucket                  = var.remote_state_bucket
-    prefix                  = "terraform/projects/${local.business_unit}/${local.environment}"
-    storage_custom_endpoint = var.universe_domain != "googleapis.com" ? "https://storage.${var.universe_domain}/storage/v1/" : null
-  }
-}
-
 data "terraform_remote_state" "business_unit_shared" {
   backend = "gcs"
 
@@ -647,13 +641,15 @@ module "mortgage_agent" {
   # Dynamic Service Account retrieved from remote state
   terraform_service_account = local.terraform_service_account
 
-  # DNS and Certificate Configuration for Internal Application Load Balancer
-  dns_zone_domain = "<REPLACE_WITH_A_DNS_ZONE_DOMAIN>."
-  dns_zone_name   = "<REPLACE_WITH_A_DNS_ZONE_NAME>"
+  # Certificate configuration: self-signed mode (default, no public domain required)
+  tls_mode        = "self_signed"
+  dns_zone_domain = null
+  dns_zone_name   = null
 
+  # Private DNS zone for MCP Cloud Run services
   mcp_internal_dns_zone = {
-    name   = "mcp-server-internal"
-    domain = "<REPLACE_WITH_A_DOMAIN>."
+    name        = "mcp-server-internal"
+    base_domain = "mortgage.internal."
   }
 
   # Enable AI Security Guardrails (Model Armor)
