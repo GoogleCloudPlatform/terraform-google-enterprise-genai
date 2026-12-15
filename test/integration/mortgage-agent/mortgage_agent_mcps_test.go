@@ -64,8 +64,9 @@ func TestMortgageAgentMCPs(t *testing.T) {
 		region := standalone.GetStringOutput("region")
 		cloudbuildBucket := standalone.GetStringOutput("cloudbuild_bucket")
 		mcpIngress := standalone.GetStringOutput("mcp_cloud_run_ingress_annotation")
+		repositoryID := standalone.GetStringOutput("artifact_registry_repository_id")
 		rawDomain := standalone.GetStringOutput("mcp_internal_dns_domain")
-		domainName := strings.TrimPrefix(strings.TrimSuffix(rawDomain, "."), "mcp.")
+		domainName := strings.TrimSuffix(rawDomain, ".")
 
 		tmpDir := t.TempDir()
 
@@ -74,12 +75,13 @@ func TestMortgageAgentMCPs(t *testing.T) {
 			"${REGION}", region,
 			"${MCP_INGRESS}", mcpIngress,
 			"${DOMAIN_NAME}", domainName,
+			"${REPOSITORY_ID}", repositoryID,
 		)
 
 		for _, svc := range services {
 			// Build and Push Image
 			srcPath := filepath.Join(exampleDir, "src", svc.srcDir)
-			image := fmt.Sprintf("%s-docker.pkg.dev/%s/gateway-docker/%s:latest", region, projectID, svc.fileName)
+			image := fmt.Sprintf("%s-docker.pkg.dev/%s/%s/%s:latest", region, projectID, repositoryID, svc.fileName)
 			t.Logf("Building image %s from %s...", image, srcPath)
 
 			buildCmd := fmt.Sprintf("builds submit %s --tag %s --gcs-source-staging-dir gs://%s/source --gcs-log-dir=gs://%s/logs --project %s --impersonate-service-account %s", srcPath, image, cloudbuildBucket, cloudbuildBucket, projectID, serviceAccount)
