@@ -142,7 +142,7 @@ variable "cert_early_renewal_hours" {
 }
 
 variable "trust_config_name" {
-  description = "Optional custom name for the Certificate Manager TrustConfig. If null, derived as '${var.name_prefix}-mcp-trust'."
+  description = "Optional custom name for the Certificate Manager TrustConfig. If null, derived as '<name_prefix>-mcp-trust'."
   type        = string
   default     = null
 }
