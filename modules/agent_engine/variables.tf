@@ -29,7 +29,3 @@ variable "org_id" {
   type        = string
 }
 
-variable "terraform_service_account" {
-  description = "List of IAM members granted roles/aiplatform.user for Agent Engine access"
-  type        = string
-}
