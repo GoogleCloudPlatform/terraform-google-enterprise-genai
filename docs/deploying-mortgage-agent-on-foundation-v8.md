@@ -119,20 +119,20 @@ Also make sure that you've done the following:
   go run main.go -tfvars_file=global.tfvars -disable_prompt
   ```
 
-2. Granted your user the `roles/iam.serviceAccountUser` role on the following [Terraform service accounts](https://github.com/terraform-google-modules/terraform-example-foundation/blob/main/docs/GLOSSARY.md#terraform-service-account) in the Foundation [seed project](https://github.com/terraform-google-modules/terraform-example-foundation/blob/main/docs/GLOSSARY.md#seed-project):
+1. Granted your user the `roles/iam.serviceAccountUser` role on the following [Terraform service accounts](https://github.com/terraform-google-modules/terraform-example-foundation/blob/main/docs/GLOSSARY.md#terraform-service-account) in the Foundation [seed project](https://github.com/terraform-google-modules/terraform-example-foundation/blob/main/docs/GLOSSARY.md#seed-project):
    - `sa-terraform-bootstrap@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
    - `sa-terraform-env@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
    - `sa-terraform-net@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
    - `sa-terraform-proj@<SEED_PROJECT_ID>.iam.gserviceaccount.com`
 
-3. Authenticated the Google Cloud SDK and configured Application Default Credentials (ADC):
+1. Authenticated the Google Cloud SDK and configured Application Default Credentials (ADC):
 
   ```bash
   gcloud auth login
   gcloud auth application-default login
   ```
 
-4. Checked out the `production` branch and run `terraform init` in each Foundation repository.
+1. Checked out the `production` branch and run `terraform init` in each Foundation repository.
 
 ### Directory layout
 
@@ -302,7 +302,7 @@ resource "google_project_iam_member" "ncc_group_user" {
 }
 ```
 
-2. Add the following outputs to `gcp-projects/modules/base_env/outputs.tf`:
+1. Add the following outputs to `gcp-projects/modules/base_env/outputs.tf`:
 
 ```hcl
 output "genai_agent_project_id" {
@@ -316,7 +316,7 @@ output "genai_agent_project_number" {
 }
 ```
 
-3. Add the following outputs to `outputs.tf` in `gcp-projects/business_unit_1/production`, `gcp-projects/business_unit_1/nonproduction`, and `gcp-projects/business_unit_1/development`:
+1. Add the following outputs to `outputs.tf` in `gcp-projects/business_unit_1/production`, `gcp-projects/business_unit_1/nonproduction`, and `gcp-projects/business_unit_1/development`:
 
 ```hcl
 output "genai_agent_project_id" {
@@ -330,7 +330,7 @@ output "genai_agent_project_number" {
 }
 ```
 
-4. (Cloud Build only) Set `activate_apis` in `gcp-projects/business_unit_1/shared/shared.auto.tfvars` to enable the required APIs on the CI/CD project:
+1. (Cloud Build only) Set `activate_apis` in `gcp-projects/business_unit_1/shared/shared.auto.tfvars` to enable the required APIs on the CI/CD project:
 
 ```hcl
   activate_apis = [
@@ -350,7 +350,7 @@ output "genai_agent_project_number" {
   echo "service project number = ${SERVICE_PROJECT_NUMBER}"
   ```
 
-2. Add the `genai_agent_private_workerpool_deployment` rule to both `ingress_policies_map` and `ingress_policies_dry_run_map` in `gcp-org/envs/shared/terraform.tfvars`. Replace `SERVICE_PROJECT_NUMBER` with the value from the previous step, for example `123456789012`.
+1. Add the `genai_agent_private_workerpool_deployment` rule to both `ingress_policies_map` and `ingress_policies_dry_run_map` in `gcp-org/envs/shared/terraform.tfvars`. Replace `SERVICE_PROJECT_NUMBER` with the value from the previous step, for example `123456789012`.
 
 ```hcl
 ingress_policies_map = {
@@ -410,7 +410,7 @@ Configure a project-level override of this constraint for the GenAI Agent servic
   rm -f bu1-example-app/modules/mortgage-agent/providers.tf bu1-example-app/modules/mortgage-agent/backend.tf*
   ```
 
-2. In `bu1-example-app/modules/mortgage-agent/main.tf`, replace the relative source paths of the submodules with the published module registry:
+1. In `bu1-example-app/modules/mortgage-agent/main.tf`, replace the relative source paths of the submodules with the published module registry:
 
 ```hcl
 source  = "GoogleCloudPlatform/enterprise-genai/google//modules/<module_name>"
@@ -419,7 +419,7 @@ version = ">= 0.13.0"
 
 This applies to the modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
 
-3. Update `bu1-example-app/business_unit_1/production/remote.tf` with the following locals and data source. Keep the existing `projects_env` remote state data source, which the locals use to read the outputs of `gcp-projects/business_unit_1/production`.
+1. Update `bu1-example-app/business_unit_1/production/remote.tf` with the following locals and data source. Keep the existing `projects_env` remote state data source, which the locals use to read the outputs of `gcp-projects/business_unit_1/production`.
 
 ```hcl
 locals {
@@ -452,7 +452,7 @@ data "terraform_remote_state" "business_unit_shared" {
 }
 ```
 
-4. Add the Mortgage Agent module and the NCC spoke to `bu1-example-app/business_unit_1/production/main.tf`:
+1. Add the Mortgage Agent module and the NCC spoke to `bu1-example-app/business_unit_1/production/main.tf`:
 
 ```hcl
 module "mortgage_agent" {
@@ -531,7 +531,7 @@ resource "google_network_connectivity_spoke" "mortgage_agent_spoke" {
 }
 ```
 
-5. Add the following outputs to `bu1-example-app/business_unit_1/production/outputs.tf`. Keep the existing `region` output and don't duplicate it.
+1. Add the following outputs to `bu1-example-app/business_unit_1/production/outputs.tf`. Keep the existing `region` output and don't duplicate it.
 
 ```hcl
 output "agent_gateway_id" {
@@ -571,9 +571,7 @@ output "artifact_registry_repository_id" {
 
 The following steps deploy the infrastructure through the Foundation CI/CD pipelines. In each repository, a push to the `plan` branch runs `terraform plan`, and a push to the `production` branch runs `terraform apply`. Review the plan build before you merge to `production`, and wait for the apply build to finish before you continue to the next step.
 
-1. Make the changes described in [Create the GenAI Agent service project](#create-the-genai-agent-service-project).
-
-2. Commit the changes and push the `plan` branch of `gcp-projects`:
+1. Commit the changes described in [Create the GenAI Agent service project](#create-the-genai-agent-service-project) and push the `plan` branch of `gcp-projects`:
 
   ```bash
   cd gcp-projects
@@ -585,7 +583,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   git push origin plan
   ```
 
-3. Merge the changes to the `production` branch:
+1. Merge the changes to the `production` branch:
 
   ```bash
   git checkout production
@@ -594,9 +592,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-4. Make the changes described in [Configure the VPC Service Controls ingress rule](#configure-the-vpc-service-controls-ingress-rule).
-
-5. Commit the changes and push the `plan` branch of `gcp-org`:
+1. Commit the changes described in [Configure the VPC Service Controls ingress rule](#configure-the-vpc-service-controls-ingress-rule) and push the `plan` branch of `gcp-org`:
 
   ```bash
   cd gcp-org
@@ -607,7 +603,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   git push origin plan
   ```
 
-6. Merge the changes to the `production` branch:
+1. Merge the changes to the `production` branch:
 
   ```bash
   git checkout production
@@ -616,9 +612,9 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-7. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
+1. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
 
-8. Retrieve the ID of the application infrastructure pipeline project:
+1. Retrieve the ID of the application infrastructure pipeline project:
 
   ```bash
   terraform -chdir="gcp-projects/business_unit_1/shared" init
@@ -626,7 +622,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   echo "infra pipeline project ID = ${INFRA_PIPELINE_PROJECT_ID}"
   ```
 
-9. (Optional) If the policy library of the application infrastructure pipeline is not initialized yet, initialize it:
+1. (Optional) If the policy library of the application infrastructure pipeline is not initialized yet, initialize it:
 
   ```bash
   gcloud source repos clone gcp-policies gcp-policies-app-infra --project=${INFRA_PIPELINE_PROJECT_ID}
@@ -641,7 +637,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-10. Clone the `bu1-example-app` repository and check out the `plan` branch:
+1. Clone the `bu1-example-app` repository and check out the `plan` branch:
 
   ```bash
   gcloud source repos clone bu1-example-app --project=${INFRA_PIPELINE_PROJECT_ID}
@@ -651,9 +647,9 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-11. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
+1. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
 
-12. Commit the changes and push the `plan` branch. You can review the plan build in the Google Cloud Console, under the `${INFRA_PIPELINE_PROJECT_ID}` project.
+1. Commit the changes and push the `plan` branch. You can review the plan build in the Google Cloud Console, under the `${INFRA_PIPELINE_PROJECT_ID}` project.
 
   ```bash
   cd bu1-example-app
@@ -662,7 +658,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   git push --set-upstream origin plan
   ```
 
-13. Merge the changes to the `production` branch:
+1. Merge the changes to the `production` branch:
 
   ```bash
   git checkout production || git checkout -b production
@@ -671,15 +667,15 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-14. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
+1. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
 
 ## Running Terraform locally
 
 The following steps deploy the infrastructure without using Cloud Build. Run them with privileged service account credentials or service account impersonation.
 
-1. Make the changes described in [4-projects: Create the GenAI Agent service project](#4-projects-create-the-genai-agent-service-project).
+1. Make the changes described in [Create the GenAI Agent service project](#create-the-genai-agent-service-project).
 
-2. Apply the `shared` environment of `gcp-projects`, and then the `production` environment:
+1. Apply the `shared` environment of `gcp-projects`, and then the `production` environment:
 
   ```bash
   cd gcp-projects/business_unit_1/shared
@@ -694,9 +690,9 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-3. Make the changes described in [Configure the VPC Service Controls ingress rule](configure-the-vpc-service-controls-ingress-rule).
+1. Make the changes described in [Configure the VPC Service Controls ingress rule](configure-the-vpc-service-controls-ingress-rule).
 
-4. Apply the `shared` environment of `gcp-org`:
+1. Apply the `shared` environment of `gcp-org`:
 
   ```bash
   cd gcp-org/envs/shared
@@ -706,11 +702,11 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-5. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
+1. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
 
-6. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
+1. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
 
-7. Apply the `production` environment of `bu1-example-app`:
+1. Apply the `production` environment of `bu1-example-app`:
 
   ```bash
   cd bu1-example-app/business_unit_1/production
@@ -720,7 +716,7 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-8. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
+1. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
 
 ## Deploying the workload components
 
@@ -755,7 +751,7 @@ The following steps apply to both deployment methods. Run all of them in the sam
   echo "MCP builder service account = ${MCP_BUILDER_SA_NAME}"
   ```
 
-2. Navigate to the Mortgage Agent directory. Run the remaining steps of this section from there.
+1. Navigate to the Mortgage Agent directory. Run the remaining steps of this section from there.
 
   ```bash
   cd bu1-example-app/modules/mortgage-agent
@@ -763,9 +759,7 @@ The following steps apply to both deployment methods. Run all of them in the sam
 
 ### Build and deploy the MCP servers
 
-Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServiceAccounts`, and least-privilege controls prevent the use of the default Compute Engine and Cloud Build service accounts. Terraform already creates a dedicated `sa-mcp-builder` service account with least-privilege permissions (`roles/logging.logWriter`, `roles/artifactregistry.writer`, and staging bucket access) and grants `roles/iam.serviceAccountUser` to both the Cloud Build service agent and `${TERRAFORM_SA}`.
-
-> **Note:** The commands below impersonate `${TERRAFORM_SA}`. If you run them directly with your user credentials without `--impersonate-service-account`, first grant your user `roles/iam.serviceAccountUser` on `${MCP_BUILDER_SA_NAME}`.
+Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServiceAccounts`, and least-privilege controls prevent the use of the default Compute Engine and Cloud Build service accounts. Terraform already creates a dedicated `sa-mcp-builder` service account with least-privilege permissions (`roles/logging.logWriter`, `roles/artifactregistry.writer`, and staging bucket access).
 
 1. Build and push all three MCP container images in a single Cloud Build run using `cloudbuild.yaml`:
 
@@ -780,7 +774,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
     --substitutions="_REGION=${REGION},_REPOSITORY_ID=${REPOSITORY_ID}"
   ```
 
-2. Roll out the new container images to the Cloud Run services:
+1. Roll out the new container images to the Cloud Run services:
 
   ```bash
   gcloud run services update legacy-dms \
@@ -799,7 +793,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
     --project="${PROJECT_ID}"
   ```
 
-3. Verify the deployed services:
+1. Verify the deployed services:
 
   ```bash
   gcloud run services list --project="${PROJECT_ID}" --region="${REGION}"
@@ -813,7 +807,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
   ./scripts/grant_agent_mcp_egress.sh --bind-all-agents --endpoints
   ```
 
-2. Package and deploy the agent:
+1. Package and deploy the agent:
 
   ```bash
   cd src/mortgage_agent
@@ -833,7 +827,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
 
    **Note:** Do not specify `--network-attachment` together with `--agent-gateway`. Agent Runtime rejects configurations that set both `psc_interface_config` and `agent_gateway_config` (`INVALID_ARGUMENT`). Agent Gateway manages the private egress connectivity to the MCP servers.
 
-3. Export the numeric agent ID shown in the output of the previous step:
+1. Export the numeric agent ID shown in the output of the previous step:
 
   ```bash
   export AGENT_ID="<NUMERIC_ID_FROM_DEPLOY_OUTPUT>"
@@ -850,7 +844,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
     --mcp-filter "legacy-dms income-verification"
   ```
 
-2. Grant conditional access to `corporate-email`, restricted to read-only tool calls by a CEL expression:
+1. Grant conditional access to `corporate-email`, restricted to read-only tool calls by a CEL expression:
 
   ```bash
   ./scripts/grant_agent_mcp_egress.sh \
@@ -862,7 +856,7 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
     --condition-description "Restrict ${AGENT_ID} to read-only tools on corporate-email"
   ```
 
-3. Navigate back to the parent directory.
+1. Navigate back to the parent directory.
 
   ```bash
   cd ../../../
@@ -873,14 +867,14 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
 ### Test the agent and the guardrails
 
 1. Open the [Agent Platform Deployments](https://console.cloud.google.com/agent-platform/runtimes) page in the Google Cloud Console.
-2. Select the `mortgage-agent` runtime and open the **Playground** tab.
-3. Send a mortgage evaluation prompt:
+1. Select the `mortgage-agent` runtime and open the **Playground** tab.
+1. Send a mortgage evaluation prompt:
 
   ```text
   I am reviewing the Sterling family's current application. Can you summarize their 2024 and 2025 tax returns and verify if their total household income meets our 2026 debt-to-income requirements?
   ```
 
-4. Verify that the agent calls `legacy-dms` and `income-verification` through Agent Gateway, and that Social Security Numbers are redacted (`[US_SOCIAL_SECURITY_NUMBER]`).
+1. Verify that the agent calls `legacy-dms` and `income-verification` through Agent Gateway, and that Social Security Numbers are redacted (`[US_SOCIAL_SECURITY_NUMBER]`).
 
 ### Enforce IAP authorization
 
@@ -890,14 +884,14 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
   Can you send a summary of this to my email jane@example.com
   ```
 
-2. In `bu1-example-app/business_unit_1/production/main.tf`, set the enforcement mode in the `mortgage_agent` module to `null`:
+1. In `bu1-example-app/business_unit_1/production/main.tf`, set the enforcement mode in the `mortgage_agent` module to `null`:
 
 ```hcl
 agent_gateway_iap_iam_enforcement_mode = null
 ```
 
-3. Apply the change as described in [Updating the infrastructure](#updating-the-infrastructure).
-4. Send the prompt again. Agent Gateway evaluates the CEL condition, blocks the write action, and returns an authorization denial.
+1. Apply the change as described in [Updating the infrastructure](#updating-the-infrastructure).
+1. Send the prompt again. Agent Gateway evaluates the CEL condition, blocks the write action, and returns an authorization denial.
 
 ### Inspect traces and logs
 
@@ -918,7 +912,7 @@ After you change the configuration in `bu1-example-app/business_unit_1/productio
   git push origin plan
   ```
 
-   After you review the plan build, merge the change to the `production` branch:
+  After you review the plan build, merge the change to the `production` branch:
 
   ```bash
   git checkout production
@@ -946,7 +940,7 @@ After you change the configuration in `bu1-example-app/business_unit_1/productio
     "https://${REGION}-aiplatform.googleapis.com/v1/projects/${PROJECT_ID}/locations/${REGION}/reasoningEngines/${AGENT_ID}?force=true"
   ```
 
-2. Destroy the infrastructure with the method that you used to deploy it:
+1. Destroy the infrastructure with the method that you used to deploy it:
 
    - If you deployed with Cloud Build, remove the `mortgage_agent` module, the `google_network_connectivity_spoke` resource, and the related outputs from `bu1-example-app/business_unit_1/production`. Then, apply the change as described in [Updating the infrastructure](#updating-the-infrastructure).
    - If you deployed locally, run `terraform destroy`:
