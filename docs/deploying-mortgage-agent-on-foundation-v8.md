@@ -161,7 +161,7 @@ To use Google-managed public certificates validated with DNS-01 instead, set `tl
 
 This section describes the configuration changes used by both deployment methods. Don't make all the changes at once: the steps in [Deploying with Cloud Build](#deploying-with-cloud-build) and [Running Terraform locally](#running-terraform-locally) indicate when to make each one.
 
-### 4-projects: Create the GenAI Agent service project
+### Create the GenAI Agent service project
 
 1. Create the file `gcp-projects/modules/base_env/genai_agent_project.tf` with the following content. It defines the service project, the workload APIs, the roles granted to the application pipeline service account, and the NCC roles on the Hub project.
 
@@ -342,7 +342,7 @@ output "genai_agent_project_number" {
   ]
 ```
 
-### 1-org: Configure the VPC Service Controls ingress rule
+### Configure the VPC Service Controls ingress rule
 
 1. Retrieve the number of the service project created in `4-projects`:
 
@@ -402,7 +402,7 @@ The Foundation enforces Domain Restricted Sharing (`constraints/iam.allowedPolic
 
 Configure a project-level override of this constraint for the GenAI Agent service project (`genai_agent_project_id`) after the project is created and before you deploy `bu1-example-app`.
 
-### bu1-example-app: Add the Mortgage Agent module
+### Add the Mortgage Agent module
 
 1. Copy the Mortgage Agent example into the `bu1-example-app` repository:
 
@@ -419,9 +419,7 @@ source  = "GoogleCloudPlatform/enterprise-genai/google//modules/<module_name>"
 version = ">= 0.13.0"
 ```
 
-   This applies to the modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
-
-   **Note:** Version `0.13.0` removes the `local-exec` `gcloud` provisioners, which are incompatible with the Foundation Cloud Build `tf-runners` image. Until it is published, set `source` to `git::https://...//modules/<module_name>?ref=refactor/rm-local-exec` and omit `version`.
+This applies to the modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
 
 3. Update `bu1-example-app/business_unit_1/production/remote.tf` with the following locals and data source. Keep the existing `projects_env` remote state data source, which the locals use to read the outputs of `gcp-projects/business_unit_1/production`.
 
@@ -580,7 +578,7 @@ output "artifact_registry_repository_id" {
 
 The following steps deploy the infrastructure through the Foundation CI/CD pipelines. In each repository, a push to the `plan` branch runs `terraform plan`, and a push to the `production` branch runs `terraform apply`. Review the plan build before you merge to `production`, and wait for the apply build to finish before you continue to the next step.
 
-1. Make the changes described in [4-projects: Create the GenAI Agent service project](#4-projects-create-the-genai-agent-service-project).
+1. Make the changes described in [Create the GenAI Agent service project](#create-the-genai-agent-service-project).
 
 2. Commit the changes and push the `plan` branch of `gcp-projects`:
 
@@ -603,7 +601,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-4. Make the changes described in [1-org: Configure the VPC Service Controls ingress rule](#1-org-configure-the-vpc-service-controls-ingress-rule).
+4. Make the changes described in [Configure the VPC Service Controls ingress rule](#configure-the-vpc-service-controls-ingress-rule).
 
 5. Commit the changes and push the `plan` branch of `gcp-org`:
 
@@ -660,7 +658,7 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-11. Make the changes described in [bu1-example-app: Add the Mortgage Agent module](#bu1-example-app-add-the-mortgage-agent-module).
+11. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
 
 12. Commit the changes and push the `plan` branch. You can review the plan build in the Google Cloud Console, under the `${INFRA_PIPELINE_PROJECT_ID}` project.
 
@@ -703,7 +701,7 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-3. Make the changes described in [1-org: Configure the VPC Service Controls ingress rule](#1-org-configure-the-vpc-service-controls-ingress-rule).
+3. Make the changes described in [Configure the VPC Service Controls ingress rule](configure-the-vpc-service-controls-ingress-rule).
 
 4. Apply the `shared` environment of `gcp-org`:
 
@@ -717,7 +715,7 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
 
 5. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
 
-6. Make the changes described in [bu1-example-app: Add the Mortgage Agent module](#bu1-example-app-add-the-mortgage-agent-module).
+6. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
 
 7. Apply the `production` environment of `bu1-example-app`:
 
@@ -975,7 +973,7 @@ After you change the configuration in `bu1-example-app/business_unit_1/productio
   cd ../../../
   ```
 
-## Destroying the Mortgage Agent
+## Destroying the Mortgage Agent (Optional)
 
 1. Delete the Agent Runtime instance:
 
