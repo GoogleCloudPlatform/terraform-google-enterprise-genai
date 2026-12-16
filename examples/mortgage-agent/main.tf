@@ -175,6 +175,54 @@ resource "google_storage_bucket_iam_member" "cloudbuild_service_agent" {
   depends_on = [time_sleep.wait_enable_apis]
 }
 
+resource "google_service_account" "mcp_builder" {
+  project      = var.project_id
+  account_id   = "sa-mcp-builder"
+  display_name = "Cloud Build Custom SA for MCPs"
+  description  = "Custom service account used by Cloud Build to build MCP container images"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_project_iam_member" "mcp_builder_project_roles" {
+  for_each = toset([
+    "roles/logging.logWriter",
+    "roles/artifactregistry.writer",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.mcp_builder.email}"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_storage_bucket_iam_member" "mcp_builder_bucket_roles" {
+  for_each = toset([
+    "roles/storage.objectUser",
+    "roles/storage.legacyBucketReader",
+  ])
+
+  bucket = google_storage_bucket.cloudbuild.name
+  role   = each.value
+  member = "serviceAccount:${google_service_account.mcp_builder.email}"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_service_account_iam_member" "mcp_builder_sa_users" {
+  for_each = toset([
+    "serviceAccount:service-${var.project_number}@gcp-sa-cloudbuild.iam.gserviceaccount.com",
+    "serviceAccount:${var.terraform_service_account}",
+  ])
+
+  service_account_id = google_service_account.mcp_builder.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = each.value
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
 # ==============================================================================
 # CERTIFICATES & DNS
 # ==============================================================================

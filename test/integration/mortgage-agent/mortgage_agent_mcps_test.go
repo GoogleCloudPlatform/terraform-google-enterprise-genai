@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -50,65 +49,41 @@ func TestMortgageAgentMCPs(t *testing.T) {
 	)
 
 	services := []struct {
-		fileName    string
+		imageName   string
 		serviceName string
-		srcDir      string
 	}{
-		{"legacy-dms", "legacy-dms", "legacy-dms"},
-		{"income-verification-api", "income-verification", "income-verification-api"},
-		{"corporate-email", "corporate-email", "corporate-email"},
+		{"legacy-dms", "legacy-dms"},
+		{"income-verification-api", "income-verification"},
+		{"corporate-email", "corporate-email"},
 	}
 
 	standalone.DefineVerify(func(a *assert.Assertions) {
 		projectID := standalone.GetStringOutput("project_id")
 		region := standalone.GetStringOutput("region")
 		cloudbuildBucket := standalone.GetStringOutput("cloudbuild_bucket")
-		mcpIngress := standalone.GetStringOutput("mcp_cloud_run_ingress_annotation")
 		repositoryID := standalone.GetStringOutput("artifact_registry_repository_id")
-		rawDomain := standalone.GetStringOutput("mcp_internal_dns_domain")
-		domainName := strings.TrimSuffix(rawDomain, ".")
+		mcpBuilderSAName := standalone.GetStringOutput("mcp_builder_service_account_name")
 
-		tmpDir := t.TempDir()
+		// Build and push all MCP images in a single Cloud Build run using cloudbuild.yaml
+		cloudbuildConfig := filepath.Join(exampleDir, "cloudbuild.yaml")
+		t.Logf("Building and pushing MCP images using %s with SA %s...", cloudbuildConfig, mcpBuilderSAName)
 
-		replacer := strings.NewReplacer(
-			"${PROJECT_ID}", projectID,
-			"${REGION}", region,
-			"${MCP_INGRESS}", mcpIngress,
-			"${DOMAIN_NAME}", domainName,
-			"${REPOSITORY_ID}", repositoryID,
+		buildCmd := fmt.Sprintf(
+			"builds submit %s --config=%s --region=%s --project=%s --gcs-source-staging-dir=gs://%s/source --gcs-log-dir=gs://%s/logs --service-account=%s --substitutions=_REGION=%s,_REPOSITORY_ID=%s --impersonate-service-account=%s",
+			exampleDir, cloudbuildConfig, region, projectID, cloudbuildBucket, cloudbuildBucket, mcpBuilderSAName, region, repositoryID, serviceAccount,
 		)
+		gcloud.RunCmd(t, buildCmd)
 
 		for _, svc := range services {
-			// Build and Push Image
-			srcPath := filepath.Join(exampleDir, "src", svc.srcDir)
-			image := fmt.Sprintf("%s-docker.pkg.dev/%s/%s/%s:latest", region, projectID, repositoryID, svc.fileName)
-			t.Logf("Building image %s from %s...", image, srcPath)
+			image := fmt.Sprintf("%s-docker.pkg.dev/%s/%s/%s:latest", region, projectID, repositoryID, svc.imageName)
 
-			buildCmd := fmt.Sprintf("builds submit %s --tag %s --gcs-source-staging-dir gs://%s/source --gcs-log-dir=gs://%s/logs --project %s --impersonate-service-account %s", srcPath, image, cloudbuildBucket, cloudbuildBucket, projectID, serviceAccount)
-			gcloud.RunCmd(t, buildCmd)
-
-			// Render YAML
-			tmplPath := filepath.Join(exampleDir, "cloud_run", svc.fileName+".yaml.tmpl")
-			content, err := os.ReadFile(tmplPath)
-			if err != nil {
-				t.Fatalf("failed to read template %s: %v", tmplPath, err)
-			}
-
-			rendered := replacer.Replace(string(content))
-			if strings.Contains(rendered, "${") {
-				t.Fatalf("unresolved placeholders in %s: %s", tmplPath, rendered)
-			}
-
-			outPath := filepath.Join(tmpDir, svc.fileName+".yaml")
-			err = os.WriteFile(outPath, []byte(rendered), 0644)
-			if err != nil {
-				t.Fatalf("failed to write %s: %v", outPath, err)
-			}
-
-			// Deploy Cloud Run Service
-			t.Logf("Deploying Cloud Run service %s...", svc.serviceName)
-			deployCmd := fmt.Sprintf("run services replace %s --region %s --project %s --impersonate-service-account %s", outPath, region, projectID, serviceAccount)
-			gcloud.RunCmd(t, deployCmd)
+			// Update Cloud Run Service with the newly built image
+			t.Logf("Updating Cloud Run service %s with image %s...", svc.serviceName, image)
+			updateCmd := fmt.Sprintf(
+				"run services update %s --image=%s --region=%s --project=%s --impersonate-service-account=%s",
+				svc.serviceName, image, region, projectID, serviceAccount,
+			)
+			gcloud.RunCmd(t, updateCmd)
 		}
 
 		// Grant all agents the IAP Egressor role on registered endpoints

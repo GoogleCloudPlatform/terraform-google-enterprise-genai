@@ -104,8 +104,6 @@ To run the commands described in this document, install the following:
 - [Docker](https://docs.docker.com/engine/install/)
 - [Python](https://www.python.org/downloads/) version 3.12 or later
 - [uv](https://docs.astral.sh/uv/) for Python dependency management
-- [Skaffold](https://skaffold.dev/docs/install/) version 2.0 or later
-- [gettext-base](https://www.gnu.org/software/gettext/) (for `envsubst`)
 - [jq](https://jqlang.github.io/jq/download/) version 1.6 or later
 
 **Note:** Make sure that you use the same version of Terraform throughout the Foundation and this deployment. If your Foundation is pinned to a version earlier than 1.6, update it first, as described in the [0-bootstrap prerequisites](https://github.com/terraform-google-modules/terraform-example-foundation/tree/main/0-bootstrap#prerequisites).
@@ -492,7 +490,7 @@ module "mortgage_agent" {
   # DRY_RUN for testing; set to null to enforce IAP authorization
   agent_gateway_iap_iam_enforcement_mode = "DRY_RUN"
 
-  # Placeholder images for initial provisioning; Skaffold deploys the actual images
+  # Placeholder images for initial provisioning; Cloud Build and gcloud run services update deploy the actual images
   mcp_services = {
     "legacy-dms" = {
       image             = "us-docker.pkg.dev/cloudrun/container/placeholder"
@@ -556,14 +554,9 @@ output "psc_interface_network_attachment_id" {
   value       = module.mortgage_agent.psc_interface_network_attachment_id
 }
 
-output "mcp_cloud_run_ingress_annotation" {
-  description = "Cloud Run v1 ingress annotation value to use when rendering cloud_run/*.yaml.tmpl."
-  value       = "internal-and-cloud-load-balancing"
-}
-
-output "mcp_internal_dns_domain" {
-  description = "Domain name (with trailing dot) of the MCP servers private DNS zone"
-  value       = module.mortgage_agent.mcp_internal_dns_domain
+output "mcp_builder_service_account_name" {
+  description = "Full resource name (projects/.../serviceAccounts/...) of the custom Cloud Build service account for MCP builds"
+  value       = module.mortgage_agent.mcp_builder_service_account_name
 }
 
 output "artifact_registry_repository_id" {
@@ -745,23 +738,21 @@ The following steps apply to both deployment methods. Run all of them in the sam
 
   terraform -chdir="bu1-example-app/business_unit_1/production" init
   export REGION=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw region)
-  export MCP_INGRESS=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_cloud_run_ingress_annotation)
   export MCP_INVOKER_SA=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw agent_mcp_invoker_email)
   export AGENT_GATEWAY_ID=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw agent_gateway_id)
   export BUCKET_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw cloudbuild_bucket)
-  export DOMAIN_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_internal_dns_domain | sed 's/\.$//')
   export REPOSITORY_ID=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw artifact_registry_repository_id)
+  export MCP_BUILDER_SA_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_builder_service_account_name)
 
   echo "project ID = ${PROJECT_ID}"
   echo "project number = ${PROJECT_NUMBER}"
   echo "organization ID = ${ORG_ID}"
   echo "region = ${REGION}"
-  echo "MCP ingress = ${MCP_INGRESS}"
   echo "MCP invoker service account = ${MCP_INVOKER_SA}"
   echo "agent gateway ID = ${AGENT_GATEWAY_ID}"
   echo "bucket name = ${BUCKET_NAME}"
-  echo "domain name = ${DOMAIN_NAME}"
   echo "repository ID = ${REPOSITORY_ID}"
+  echo "MCP builder service account = ${MCP_BUILDER_SA_NAME}"
   ```
 
 2. Navigate to the Mortgage Agent directory. Run the remaining steps of this section from there.
@@ -772,74 +763,46 @@ The following steps apply to both deployment methods. Run all of them in the sam
 
 ### Build and deploy the MCP servers
 
-Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServiceAccounts`, and least-privilege controls prevent the use of the default Compute Engine and Cloud Build service accounts. The following steps create a dedicated service account to build the MCP images.
+Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServiceAccounts`, and least-privilege controls prevent the use of the default Compute Engine and Cloud Build service accounts. Terraform already creates a dedicated `sa-mcp-builder` service account with least-privilege permissions (`roles/logging.logWriter`, `roles/artifactregistry.writer`, and staging bucket access) and grants `roles/iam.serviceAccountUser` to both the Cloud Build service agent and `${TERRAFORM_SA}`.
 
-1. Create the service account:
+> **Note:** The commands below impersonate `${TERRAFORM_SA}`. If you run them directly with your user credentials without `--impersonate-service-account`, first grant your user `roles/iam.serviceAccountUser` on `${MCP_BUILDER_SA_NAME}`.
+
+1. Build and push all three MCP container images in a single Cloud Build run using `cloudbuild.yaml`:
 
   ```bash
-  export CUSTOM_BUILD_SA_NAME="sa-mcp-builder"
-  export CUSTOM_BUILD_SA="${CUSTOM_BUILD_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
-
-  gcloud iam service-accounts create "${CUSTOM_BUILD_SA_NAME}" \
+  gcloud builds submit . \
+    --config=cloudbuild.yaml \
+    --region="${REGION}" \
     --project="${PROJECT_ID}" \
-    --display-name="Cloud Build Custom SA for MCPs" \
-    --description="Custom service account used by Cloud Build to build MCP container images"
+    --gcs-source-staging-dir="gs://${BUCKET_NAME}/source" \
+    --gcs-log-dir="gs://${BUCKET_NAME}/logs" \
+    --service-account="${MCP_BUILDER_SA_NAME}" \
+    --substitutions="_REGION=${REGION},_REPOSITORY_ID=${REPOSITORY_ID}"
   ```
 
-2. Grant the service account permission to write build logs, push container images, and use the staging bucket:
+2. Roll out the new container images to the Cloud Run services:
 
   ```bash
-  for role in roles/logging.logWriter roles/artifactregistry.writer; do
-    gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
-      --member="serviceAccount:${CUSTOM_BUILD_SA}" \
-      --role="${role}"
-  done
+  gcloud run services update legacy-dms \
+    --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/legacy-dms:latest" \
+    --region="${REGION}" \
+    --project="${PROJECT_ID}"
 
-  for role in roles/storage.objectUser roles/storage.legacyBucketReader; do
-    gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" \
-      --member="serviceAccount:${CUSTOM_BUILD_SA}" \
-      --role="${role}"
-  done
+  gcloud run services update income-verification \
+    --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/income-verification-api:latest" \
+    --region="${REGION}" \
+    --project="${PROJECT_ID}"
+
+  gcloud run services update corporate-email \
+    --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/corporate-email:latest" \
+    --region="${REGION}" \
+    --project="${PROJECT_ID}"
   ```
 
-3. Allow the Cloud Build service agent and your user to act as the service account:
+3. Verify the deployed services:
 
   ```bash
-  export CALLER_IDENTITY=$(gcloud config get-value account)
-
-  for member in "serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-cloudbuild.iam.gserviceaccount.com" "user:${CALLER_IDENTITY}"; do
-    gcloud iam service-accounts add-iam-policy-binding "${CUSTOM_BUILD_SA}" \
-      --project="${PROJECT_ID}" \
-      --member="${member}" \
-      --role="roles/iam.serviceAccountUser"
-  done
-  ```
-
-4. In `skaffold.yaml.tmpl`, make sure that each `googleCloudBuild` block references the service account:
-
-  ```yaml
-  googleCloudBuild:
-    projectId: ${PROJECT_ID}
-    region: ${REGION}
-    bucket: ${BUCKET_NAME}
-    serviceAccount: projects/${PROJECT_ID}/serviceAccounts/${CUSTOM_BUILD_SA}
-  ```
-
-5. Render the Skaffold and Cloud Run manifests:
-
-  ```bash
-  envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME} ${CUSTOM_BUILD_SA} ${REPOSITORY_ID}' < skaffold.yaml.tmpl > skaffold.yaml
-
-  for f in cloud_run/*.yaml.tmpl; do
-    envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${DOMAIN_NAME} ${REPOSITORY_ID}' < "$f" > "${f%.tmpl}"
-  done
-  ```
-
-6. Build and deploy the MCP servers, and verify the deployed services:
-
-  ```bash
-  skaffold run
-  gcloud run services list --project=${PROJECT_ID} --region=${REGION}
+  gcloud run services list --project="${PROJECT_ID}" --region="${REGION}"
   ```
 
 ### Deploy the ADK agent to Agent Runtime

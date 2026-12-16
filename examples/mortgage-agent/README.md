@@ -123,9 +123,6 @@ Grant the following roles to the service account:
 
    ```bash
    curl -LsSf https://astral.sh/uv/install.sh | sh
-   curl -Lo skaffold https://storage.googleapis.com/skaffold/releases/latest/skaffold-linux-amd64 && \
-   sudo install skaffold /usr/local/bin/
-   sudo apt-get install -y gettext-base
    ```
 
 ## Google Cloud Locations
@@ -179,37 +176,53 @@ All subsequent steps assume you are running them from the `examples/mortgage-age
 1. Retrieve and export the required outputs after a successful deployment:
 
    ```bash
-   export MCP_INGRESS=$(terraform output -raw mcp_cloud_run_ingress_annotation)
    export MCP_INVOKER_SA=$(terraform output -raw agent_mcp_invoker_email)
    export AGENT_GATEWAY_ID=$(terraform output -raw agent_gateway_id)
    export BUCKET_NAME=$(terraform output -raw cloudbuild_bucket)
-   export DOMAIN_NAME=$(terraform output -raw mcp_internal_dns_domain | sed 's/\.$//')
    export REPOSITORY_ID=$(terraform output -raw artifact_registry_repository_id)
+   export MCP_BUILDER_SA_NAME=$(terraform output -raw mcp_builder_service_account_name)
    ```
 
 ## Build and deploy the MCP servers to Cloud Run
 
-The three MCP servers are built from source, pushed to Artifact Registry, and deployed privately to Cloud Run using Skaffold. Skaffold natively resolves the environment variables in `skaffold.yaml` at runtime, then render with `envsubst`.
+The three MCP servers (`legacy-dms`, `income-verification`, and `corporate-email`) are built from source using Cloud Build (`cloudbuild.yaml`) with the dedicated `sa-mcp-builder` service account, pushed to Artifact Registry, and rolled out to Cloud Run via `gcloud run services update`.
 
-1. Substitute the template values:
+1. Build and push all three MCP container images with Cloud Build:
 
    ```bash
-   envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${BUCKET_NAME} ${REPOSITORY_ID}' < skaffold.yaml.tmpl > skaffold.yaml
-   for f in cloud_run/*.yaml.tmpl; do
-     envsubst '${PROJECT_ID} ${REGION} ${MCP_INGRESS} ${DOMAIN_NAME} ${REPOSITORY_ID}' < "$f" > "${f%.tmpl}"
-   done
+   gcloud builds submit . \
+     --config=cloudbuild.yaml \
+     --region="${REGION}" \
+     --project="${PROJECT_ID}" \
+     --gcs-source-staging-dir="gs://${BUCKET_NAME}/source" \
+     --gcs-log-dir="gs://${BUCKET_NAME}/logs" \
+     --service-account="${MCP_BUILDER_SA_NAME}" \
+     --substitutions="_REGION=${REGION},_REPOSITORY_ID=${REPOSITORY_ID}"
    ```
 
-1. Build with Cloud Build and deploy with Skaffold. `MCP_INGRESS` comes from a Terraform output, so the rendered Cloud Run YAML stays in sync with Terraform state.:
+1. Roll out the new images to the Cloud Run services:
 
    ```bash
-   skaffold run
+   gcloud run services update legacy-dms \
+     --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/legacy-dms:latest" \
+     --region="${REGION}" \
+     --project="${PROJECT_ID}"
+
+   gcloud run services update income-verification \
+     --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/income-verification-api:latest" \
+     --region="${REGION}" \
+     --project="${PROJECT_ID}"
+
+   gcloud run services update corporate-email \
+     --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY_ID}/corporate-email:latest" \
+     --region="${REGION}" \
+     --project="${PROJECT_ID}"
    ```
 
 1. Verify:
 
    ```bash
-   gcloud run services list --region=${REGION}
+   gcloud run services list --region="${REGION}" --project="${PROJECT_ID}"
    ```
 
 ### Deploy the mortgage agent to Agent Runtime
@@ -483,7 +496,8 @@ If you followed the optional step to move your state to GCS, follow these steps 
 | artifact\_registry\_url | The Artifact Registry repository URL for docker push/pull |
 | bucket\_mortgage\_terraform\_state | GCS bucket name for Terraform state storage (referenced by README). |
 | cloudbuild\_bucket | Cloud Build MCPs bucket name. |
-| mcp\_cloud\_run\_ingress\_annotation | Cloud Run v1 ingress annotation value to use when rendering cloudrun/*.yaml.tmpl. |
+| mcp\_builder\_service\_account\_email | Email of the custom Cloud Build service account for building MCP container images. |
+| mcp\_builder\_service\_account\_name | Full resource name of the custom Cloud Build service account for use with gcloud builds submit --service-account. |
 | mcp\_internal\_dns\_domain | Domain name (with trailing dot) of the MCP servers private DNS zone |
 | mcp\_internal\_dns\_names | Map of MCP service key to its private DNS name (<service>.<domain>). |
 | mcp\_internal\_dns\_zone\_name | Cloud DNS managed zone name for the MCP servers private DNS |

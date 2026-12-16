@@ -37,6 +37,16 @@ output "cloudbuild_bucket" {
   value       = google_storage_bucket.cloudbuild.name
 }
 
+output "mcp_builder_service_account_email" {
+  description = "Email of the custom Cloud Build service account for building MCP container images."
+  value       = google_service_account.mcp_builder.email
+}
+
+output "mcp_builder_service_account_name" {
+  description = "Full resource name of the custom Cloud Build service account for use with gcloud builds submit --service-account."
+  value       = google_service_account.mcp_builder.name
+}
+
 output "bucket_mortgage_terraform_state" {
   description = "GCS bucket name for Terraform state storage (referenced by README)."
   value       = google_storage_bucket.terraform_state.name
@@ -132,11 +142,6 @@ output "mcp_internal_dns_zone_name" {
 output "mcp_internal_dns_domain" {
   description = "Domain name (with trailing dot) of the MCP servers private DNS zone"
   value       = module.networking.mcp_internal_dns_domain
-}
-
-output "mcp_cloud_run_ingress_annotation" {
-  description = "Cloud Run v1 ingress annotation value to use when rendering cloudrun/*.yaml.tmpl."
-  value       = "internal-and-cloud-load-balancing"
 }
 
 # Artifact Registry Outputs
