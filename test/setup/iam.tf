@@ -21,6 +21,7 @@ locals {
     "roles/iam.serviceAccountAdmin",
     "roles/iam.serviceAccountUser",
     "roles/compute.networkAdmin",
+    "roles/compute.securityAdmin",
     "roles/compute.loadBalancerAdmin",
     "roles/networkservices.admin",
     "roles/networksecurity.admin",

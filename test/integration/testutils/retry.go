@@ -55,5 +55,8 @@ var (
 
 		// Error code 10, message: There is another ongoing operation for the same AgentGateway
 		".*There is another ongoing operation for the same AgentGateway.*": "Concurrent operation in progress for AgentGateway.",
+
+		// Error 400: Buckets must be in an ACTIVE state to be modified (Cloud Logging _Default bucket updating).
+		".*Error 400: Buckets must be in an ACTIVE state to be modified.*": "Logging bucket is not yet ACTIVE.",
 	}
 )
