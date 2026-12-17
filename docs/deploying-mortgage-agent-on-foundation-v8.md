@@ -213,6 +213,7 @@ module "genai_agent_project" {
       "roles/secretmanager.admin",
       "roles/cloudkms.admin",
       "roles/serviceusage.serviceUsageAdmin",
+      "roles/serviceusage.serviceUsageConsumer",
       "roles/networkconnectivity.admin",
       "roles/networkservices.admin",
       "roles/networksecurity.admin",
@@ -942,8 +943,8 @@ After you change the configuration in `bu1-example-app/business_unit_1/productio
 
 1. Destroy the infrastructure with the method that you used to deploy it:
 
-   - If you deployed with Cloud Build, remove the `mortgage_agent` module, the `google_network_connectivity_spoke` resource, and the related outputs from `bu1-example-app/business_unit_1/production`. Then, apply the change as described in [Updating the infrastructure](#updating-the-infrastructure).
-   - If you deployed locally, run `terraform destroy`:
+  - If you deployed with Cloud Build, remove the `mortgage_agent` module, the `google_network_connectivity_spoke` resource, and the related outputs from `bu1-example-app/business_unit_1/production`. Then, apply the change as described in [Updating the infrastructure](#updating-the-infrastructure).
+  - If you deployed locally, run `terraform destroy`:
 
   ```bash
   cd bu1-example-app/business_unit_1/production

@@ -185,7 +185,11 @@ for cmd in curl jq gcloud; do
 	}
 done
 
-TOKEN="$(gcloud auth print-access-token)"
+if [ -n "${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT:-}" ]; then
+	TOKEN="$(gcloud auth print-access-token --impersonate-service-account="${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT}")"
+else
+	TOKEN="$(gcloud auth print-access-token)"
+fi
 AR_BASE="https://agentregistry.googleapis.com/v1alpha"
 IAP_BASE="https://iap.googleapis.com/v1"
 
@@ -222,7 +226,11 @@ http_request() {
 			return 0
 		fi
 		if [ "${attempt}" -lt "${max_attempts}" ]; then
-			TOKEN="$(gcloud auth print-access-token)"
+			if [ -n "${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT:-}" ]; then
+				TOKEN="$(gcloud auth print-access-token --impersonate-service-account="${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT}")"
+			else
+				TOKEN="$(gcloud auth print-access-token)"
+			fi
 			echo "Attempt ${attempt}/${max_attempts} failed (HTTP ${code}); retrying in $((15 * attempt))s..." >&2
 			sleep $((15 * attempt))
 		fi
