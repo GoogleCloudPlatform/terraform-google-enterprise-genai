@@ -188,6 +188,7 @@ resource "google_project_iam_member" "mcp_builder_project_roles" {
   for_each = toset([
     "roles/logging.logWriter",
     "roles/artifactregistry.writer",
+    "roles/serviceusage.serviceUsageConsumer",
   ])
 
   project = var.project_id
