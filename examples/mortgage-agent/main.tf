@@ -175,6 +175,14 @@ resource "google_storage_bucket_iam_member" "cloudbuild_service_agent" {
   depends_on = [time_sleep.wait_enable_apis]
 }
 
+resource "google_project_iam_member" "cloudbuild_service_agent_role" {
+  project = var.project_id
+  role    = "roles/cloudbuild.serviceAgent"
+  member  = "serviceAccount:service-${var.project_number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
 resource "google_service_account" "mcp_builder" {
   project      = var.project_id
   account_id   = "sa-mcp-builder"
