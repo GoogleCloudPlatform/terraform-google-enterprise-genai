@@ -16,33 +16,7 @@
 
 locals {
   int_required_roles = [
-    "roles/resourcemanager.projectIamAdmin",
-    "roles/serviceusage.serviceUsageAdmin",
-    "roles/serviceusage.serviceUsageConsumer",
-    "roles/iam.serviceAccountAdmin",
-    "roles/iam.serviceAccountUser",
-    "roles/compute.networkAdmin",
-    "roles/compute.securityAdmin",
-    "roles/compute.loadBalancerAdmin",
-    "roles/networkservices.admin",
-    "roles/networksecurity.admin",
-    "roles/dns.admin",
-    "roles/certificatemanager.owner",
-    "roles/run.admin",
-    "roles/artifactregistry.admin",
-    "roles/cloudbuild.builds.editor",
-    "roles/storage.admin",
-    "roles/cloudkms.admin",
-    "roles/aiplatform.admin",
-    "roles/aiplatform.user",
-    "roles/agentregistry.admin",
-    "roles/iap.admin",
-    "roles/modelarmor.admin",
-    "roles/modelarmor.floorSettingsAdmin",
-    "roles/dlp.admin",
-    "roles/logging.admin",
-    "roles/monitoring.admin",
-    "roles/discoveryengine.admin",
+    "roles/owner",
   ]
 
   int_org_required_roles = [
