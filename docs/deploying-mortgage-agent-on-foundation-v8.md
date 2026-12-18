@@ -534,7 +534,7 @@ egress_policies_map = {
 
 ```hcl
 source  = "GoogleCloudPlatform/enterprise-genai/google//modules/<module_name>"
-version = ">= 0.13.0"
+version = ">= 1.0.0"
 ```
 
 This applies to the modules `agent_observability`, `networking`, `certificates`, `dns`, `model_armor`, `agent_engine`, `mcp_services`, `mcp_internal_lb`, `agent_gateway`, and `agent_registry_endpoints`.
