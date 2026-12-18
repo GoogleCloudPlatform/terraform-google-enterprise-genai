@@ -45,11 +45,12 @@ agent_gateway_iap_iam_enforcement_mode = "DRY_RUN"
 # mcp_ssl_certificate_id = "projects/YOUR_PROJECT_ID/locations/us-central1/certificates/REPLACE_ME"
 
 # Private DNS zone hosting <service>.<domain> A records for the MCP Cloud Run services.
-# When tls_mode = "self_signed", use an internal domain (e.g., "mcp.mortgage.internal.").
-# When tls_mode = "public_ca", domain MUST be a subdomain of dns_zone_domain (e.g. "mcp.${dns_zone_domain}").
+# The prefix "mcp." is automatically managed internally.
+# When tls_mode = "self_signed", specify base_domain (defaults to "mortgage.internal.").
+# When tls_mode = "public_ca", domain is automatically aligned with dns_zone_domain.
 mcp_internal_dns_zone = {
-  name   = "mcp-server-internal"
-  domain = "mcp.mortgage.internal."
+  name        = "mcp-server-internal"
+  base_domain = "mortgage.internal."
 }
 
 # MCP services: key = Cloud Run service name + URL-mask token (DNS A record auto-created).

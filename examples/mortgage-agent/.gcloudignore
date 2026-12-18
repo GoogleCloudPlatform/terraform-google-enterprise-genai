@@ -1,0 +1,11 @@
+.git
+.gitignore
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+src/mortgage_agent/
+**/.venv/
+**/__pycache__/
+**/*.pyc

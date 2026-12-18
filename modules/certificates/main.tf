@@ -21,14 +21,14 @@ locals {
   domain_auth_name  = var.dns_zone_domain != null ? replace(local.domain_name_clean, ".", "-") : ""
   wildcard_domain   = var.dns_zone_domain != null ? "*.${local.domain_name_clean}" : ""
 
-  internal_domain        = var.dns_zone_domain != null ? "internal.${local.domain_name_clean}" : ""
+  internal_domain        = var.dns_zone_domain != null ? "${var.public_ca_internal_subdomain}.${local.domain_name_clean}" : ""
   internal_wildcard      = var.dns_zone_domain != null ? "*.${local.internal_domain}" : ""
-  internal_auth_name     = "internal-auth"
+  internal_auth_name     = "${var.public_ca_internal_subdomain}-auth"
   internal_auth_regional = "${local.internal_auth_name}-regional"
 
-  mcp_domain        = var.dns_zone_domain != null ? "mcp.${local.domain_name_clean}" : ""
+  mcp_domain        = var.dns_zone_domain != null ? "${var.public_ca_mcp_subdomain}.${local.domain_name_clean}" : ""
   mcp_wildcard      = var.dns_zone_domain != null ? "*.${local.mcp_domain}" : ""
-  mcp_auth_regional = "mcp-auth-regional"
+  mcp_auth_regional = "${var.public_ca_mcp_subdomain}-auth-regional"
 
   internal_regional_domains = [
     local.internal_domain,
@@ -41,12 +41,12 @@ locals {
   # Self-signed SAN defaults
   effective_mcp_dns_names = length(var.mcp_dns_names) > 0 ? var.mcp_dns_names : (
     var.dns_zone_domain != null ? [
-      "mcp.${local.domain_name_clean}",
-      "*.mcp.${local.domain_name_clean}",
+      "${var.public_ca_mcp_subdomain}.${local.domain_name_clean}",
+      "*.${var.public_ca_mcp_subdomain}.${local.domain_name_clean}",
       "*.${local.domain_name_clean}"
       ] : [
-      "mcp.internal",
-      "*.mcp.internal",
+      "${var.public_ca_mcp_subdomain}.internal",
+      "*.${var.public_ca_mcp_subdomain}.internal",
       "*.internal"
     ]
   )
@@ -123,9 +123,11 @@ resource "google_certificate_manager_certificate" "internal_regional" {
 # ==============================================================================
 
 resource "tls_private_key" "ca" {
-  count     = local.is_self_signed ? 1 : 0
-  algorithm = "RSA"
-  rsa_bits  = 4096
+  count = local.is_self_signed ? 1 : 0
+
+  algorithm   = var.ca_private_key_algorithm
+  rsa_bits    = var.ca_private_key_algorithm == "RSA" ? var.ca_rsa_bits : null
+  ecdsa_curve = var.ca_private_key_algorithm == "ECDSA" ? var.ca_ecdsa_curve : null
 }
 
 resource "tls_self_signed_cert" "ca" {
@@ -138,7 +140,7 @@ resource "tls_self_signed_cert" "ca" {
 
   is_ca_certificate     = true
   validity_period_hours = var.ca_validity_period_hours
-  early_renewal_hours   = 8760 # 1 year before expiry
+  early_renewal_hours   = var.ca_early_renewal_hours
 
   allowed_uses = [
     "cert_signing",
@@ -149,8 +151,9 @@ resource "tls_self_signed_cert" "ca" {
 
 resource "tls_private_key" "mcp" {
   count       = local.is_self_signed ? 1 : 0
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  algorithm   = var.cert_private_key_algorithm
+  ecdsa_curve = var.cert_private_key_algorithm == "ECDSA" ? var.cert_ecdsa_curve : null
+  rsa_bits    = var.cert_private_key_algorithm == "RSA" ? var.cert_rsa_bits : null
 }
 
 resource "tls_cert_request" "mcp" {
@@ -171,7 +174,7 @@ resource "tls_locally_signed_cert" "mcp" {
   ca_cert_pem        = tls_self_signed_cert.ca[0].cert_pem
 
   validity_period_hours = var.validity_period_hours
-  early_renewal_hours   = 720 # 30 days before expiry
+  early_renewal_hours   = var.cert_early_renewal_hours
 
   allowed_uses = [
     "digital_signature",
@@ -196,7 +199,7 @@ resource "google_compute_region_ssl_certificate" "self_signed" {
 resource "google_certificate_manager_trust_config" "self_signed" {
   count       = local.is_self_signed ? 1 : 0
   project     = var.project_id
-  name        = "${var.name_prefix}-mcp-trust"
+  name        = var.trust_config_name != null ? var.trust_config_name : "${var.name_prefix}-mcp-trust"
   location    = var.region
   description = "TrustConfig for Agent Gateway to trust the internal MCP CA"
 

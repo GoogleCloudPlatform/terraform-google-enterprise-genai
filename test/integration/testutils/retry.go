@@ -55,5 +55,14 @@ var (
 
 		// Error code 10, message: There is another ongoing operation for the same AgentGateway
 		".*There is another ongoing operation for the same AgentGateway.*": "Concurrent operation in progress for AgentGateway.",
+
+		// Error code 10, message: Failed to update tenant configuration for AgentGateway: generic::aborted: The resource is being created and therefore can not be updated yet
+		".*Failed to update tenant configuration for AgentGateway.*The resource is being created and therefore can not be updated yet.*": "AgentGateway tenant configuration is still being created.",
+
+		// Error code 13: Transient internal error during AgentGateway creation.
+		".*Error waiting for Creating AgentGateway: Error code 13, message: an internal error has occurred.*": "Transient internal error creating AgentGateway.",
+
+		// Error 400: Buckets must be in an ACTIVE state to be modified (Cloud Logging _Default bucket updating).
+		".*Error 400: Buckets must be in an ACTIVE state to be modified.*": "Logging bucket is not yet ACTIVE.",
 	}
 )
