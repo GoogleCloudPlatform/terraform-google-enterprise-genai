@@ -153,7 +153,67 @@ Unless stated otherwise, run the commands in this document from the parent direc
 
 By default, this deployment uses self-signed certificates (`tls_mode = "self_signed"`), so no public domain or public Cloud DNS zone is required. Terraform creates a private Certificate Authority (CA), issues the certificate for the private domain (`mcp.mortgage.internal`), and configures a Certificate Manager `TrustConfig` so that Agent Gateway trusts the Internal Load Balancer.
 
-To use Google-managed public certificates validated with DNS-01 instead, set `tls_mode = "public_ca"` and provide a public `dns_zone_domain` and `dns_zone_name`.
+To use Google-managed public certificates validated with DNS-01 instead:
+
+- **Without enforced VPC-SC on `dns.googleapis.com`:** Set `tls_mode = "public_ca"` and provide a public `dns_zone_domain` and `dns_zone_name` inside the GenAI Agent service project.
+- **With enforced VPC-SC (Foundation v8 default):** Cloud DNS blocks creating public managed zones inside any project in a VPC-SC perimeter (`DENIED_BY_SERVICE`), so `modules/dns` cannot look up a public zone inside the GenAI Agent service project. Instead, host your public DNS zone **outside** the VPC-SC perimeter (or at your registrar) and create the regional Google-managed certificate inside the GenAI Agent service project after `4-projects` creates it:
+
+  1. Export the GenAI Agent project ID and application pipeline service account, then create a regional DNS authorization (`PER_PROJECT_RECORD`) and print the `_acme-challenge` `CNAME` record:
+
+     ```bash
+     export GENAI_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
+     export APP_INFRA_SA=$(terraform -chdir="gcp-projects/business_unit_1/shared" output -json terraform_service_accounts | jq -r '.["bu1-example-app"]')
+     export REGION=$(terraform -chdir="gcp-projects/business_unit_1/shared" output -raw default_region)
+     export PUBLIC_DOMAIN="<YOUR_PUBLIC_DOMAIN>"  # e.g. example.com
+
+     gcloud certificate-manager dns-authorizations create mcp-auth-regional \
+       --project="${GENAI_PROJECT_ID}" \
+       --location="${REGION}" \
+       --domain="mcp.${PUBLIC_DOMAIN}" \
+       --type=PER_PROJECT_RECORD \
+       --impersonate-service-account="${APP_INFRA_SA}"
+
+     gcloud certificate-manager dns-authorizations describe mcp-auth-regional \
+       --project="${GENAI_PROJECT_ID}" \
+       --location="${REGION}" \
+       --format="yaml(dnsResourceRecord)" \
+       --impersonate-service-account="${APP_INFRA_SA}"
+     ```
+
+  1. Add that single `CNAME` record (`name` → `data`, TTL `300`) in your external public DNS zone (outside the VPC-SC perimeter). No cross-project IAM permissions or VPC-SC changes are required.
+
+  1. Create the regional Google-managed certificate and wait until `managed.state` becomes `ACTIVE`:
+
+     ```bash
+     gcloud certificate-manager certificates create mcp-public-cert \
+       --project="${GENAI_PROJECT_ID}" \
+       --location="${REGION}" \
+       --domains="mcp.${PUBLIC_DOMAIN},*.mcp.${PUBLIC_DOMAIN}" \
+       --dns-authorizations="mcp-auth-regional" \
+       --impersonate-service-account="${APP_INFRA_SA}"
+
+     gcloud certificate-manager certificates describe mcp-public-cert \
+       --project="${GENAI_PROJECT_ID}" \
+       --location="${REGION}" \
+       --format="yaml(managed.state,managed.authorizationAttemptInfo)" \
+       --impersonate-service-account="${APP_INFRA_SA}"
+     ```
+
+  1. In `bu1-example-app/business_unit_1/production/main.tf`, pass the certificate ID via `mcp_ssl_certificate_id` (leaving `dns_zone_domain` and `dns_zone_name` as `null` so `module.certificates` and `module.dns` are bypassed):
+
+     ```hcl
+     tls_mode               = "public_ca"
+     dns_zone_domain        = null
+     dns_zone_name          = null
+     mcp_ssl_certificate_id = "projects/${local.genai_agent_project_id}/locations/${coalesce(var.instance_region, local.default_region)}/certificates/mcp-public-cert"
+
+     mcp_internal_dns_zone = {
+       name        = "mcp-server-internal"
+       base_domain = "<YOUR_PUBLIC_DOMAIN>."
+     }
+     ```
+
+> **Note:** Choose `self_signed` or `public_ca` on initial deployment. Switching `tls_mode` in place on an existing deployment forces recreation of `google_network_services_agent_connectivity_template`, which is blocked while `google_network_services_agent_gateway` still references it.
 
 ## Terraform configuration
 
@@ -341,22 +401,103 @@ output "genai_agent_project_number" {
   ]
 ```
 
-### Configure the VPC Service Controls ingress rule
+### Configure the VPC Service Controls rules
 
-1. Retrieve the number of the service project created in `4-projects`:
+1. Retrieve the project numbers for the GenAI Agent service project (`4-projects`), the CI/CD private worker pool project (`0-bootstrap`), and the NCC Hub project (`3-networks`):
 
   ```bash
   terraform -chdir="gcp-projects/business_unit_1/production" init
   export SERVICE_PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
+
+  terraform -chdir="gcp-bootstrap/envs/shared" init
+  export CICD_PROJECT_NUMBER=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw cloudbuild_project_number)
+  export ORG_TERRAFORM_SA=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw organization_step_terraform_service_account_email)
+
+  terraform -chdir="gcp-networks/envs/shared" init
+  export NCC_HUB_PROJECT_ID=$(terraform -chdir="gcp-networks/envs/shared" output -raw shared_vpc_host_project_id)
+  export NCC_HUB_PROJECT_NUMBER=$(gcloud projects describe "${NCC_HUB_PROJECT_ID}" \
+    --impersonate-service-account="${ORG_TERRAFORM_SA}" \
+    --format="value(projectNumber)")
+
   echo "service project number = ${SERVICE_PROJECT_NUMBER}"
+  echo "CI/CD project number = ${CICD_PROJECT_NUMBER}"
+  echo "NCC Hub project number = ${NCC_HUB_PROJECT_NUMBER}"
   ```
 
-1. Add the `genai_agent_private_workerpool_deployment` rule to both `ingress_policies_map` and `ingress_policies_dry_run_map` in `gcp-org/envs/shared/terraform.tfvars`. Replace `SERVICE_PROJECT_NUMBER` with the value from the previous step, for example `123456789012`.
+1. Add the `genai_agent_private_workerpool_deployment` and `genai_agent_ncc_spoke_attachment` rules to both `ingress_policies_map` and `ingress_policies_dry_run_map` in `gcp-org/envs/shared/terraform.tfvars`. Replace `SERVICE_PROJECT_NUMBER`, `CICD_PROJECT_NUMBER`, and `NCC_HUB_PROJECT_NUMBER` with the values from the previous step.
 
 ```hcl
 ingress_policies_map = {
   "genai_agent_private_workerpool_deployment" = {
     title = "GenAI Agent Platform Deployment to Service Project"
+    from = {
+      identity_type = "ANY_IDENTITY"
+      sources = {
+        resources = [
+          "projects/SERVICE_PROJECT_NUMBER",
+          "projects/CICD_PROJECT_NUMBER"
+        ]
+      }
+    }
+    to = {
+      resources = [
+        "projects/SERVICE_PROJECT_NUMBER"
+      ]
+      operations = {
+        "storage.googleapis.com"              = { methods = ["*"] }
+        "logging.googleapis.com"              = { methods = ["*"] }
+        "artifactregistry.googleapis.com"     = { methods = ["*"] }
+        "aiplatform.googleapis.com"           = { methods = ["*"] }
+        "modelarmor.googleapis.com"           = { methods = ["*"] }
+        "agentregistry.googleapis.com"        = { methods = ["*"] }
+        "run.googleapis.com"                  = { methods = ["*"] }
+        "compute.googleapis.com"              = { methods = ["*"] }
+        "dns.googleapis.com"                  = { methods = ["*"] }
+        "certificatemanager.googleapis.com"   = { methods = ["*"] }
+        "iap.googleapis.com"                  = { methods = ["*"] }
+        "dlp.googleapis.com"                  = { methods = ["*"] }
+        "cloudkms.googleapis.com"             = { methods = ["*"] }
+        "secretmanager.googleapis.com"        = { methods = ["*"] }
+        "iamcredentials.googleapis.com"       = { methods = ["*"] }
+        "serviceusage.googleapis.com"         = { methods = ["*"] }
+        "cloudresourcemanager.googleapis.com" = { methods = ["*"] }
+        "iam.googleapis.com"                  = { methods = ["*"] }
+        "monitoring.googleapis.com"           = { methods = ["*"] }
+        "networkconnectivity.googleapis.com"  = { methods = ["*"] }
+        "networkservices.googleapis.com"      = { methods = ["*"] }
+        "networksecurity.googleapis.com"      = { methods = ["*"] }
+      }
+    }
+  }
+  "genai_agent_ncc_spoke_attachment" = {
+    title = "GenAI Agent NCC Spoke Attachment to Hub"
+    from = {
+      identity_type = "ANY_IDENTITY"
+      sources = {
+        resources = [
+          "projects/SERVICE_PROJECT_NUMBER",
+          "projects/CICD_PROJECT_NUMBER"
+        ]
+      }
+    }
+    to = {
+      resources = [
+        "projects/NCC_HUB_PROJECT_NUMBER"
+      ]
+      operations = {
+        "networkconnectivity.googleapis.com" = { methods = ["*"] }
+      }
+    }
+  }
+}
+```
+
+1. Add the `genai_agent_cloudbuild_worker_pool` rule to both `egress_policies_map` and `egress_policies_dry_run_map` in `gcp-org/envs/shared/terraform.tfvars` so that `gcloud builds submit` in the GenAI Agent service project can run on the Foundation's Cloud Build Private Worker Pool inside `CICD_PROJECT_NUMBER`:
+
+```hcl
+egress_policies_map = {
+  "genai_agent_cloudbuild_worker_pool" = {
+    title = "Allow GenAI Service Project to use Foundation Cloud Build Private Worker Pool"
     from = {
       identity_type = "ANY_IDENTITY"
       sources = {
@@ -367,39 +508,17 @@ ingress_policies_map = {
     }
     to = {
       resources = [
-        "projects/SERVICE_PROJECT_NUMBER"
+        "projects/CICD_PROJECT_NUMBER"
       ]
       operations = {
-        "storage.googleapis.com"            = { methods = ["*"] }
-        "logging.googleapis.com"            = { methods = ["*"] }
-        "artifactregistry.googleapis.com"   = { methods = ["*"] }
-        "aiplatform.googleapis.com"         = { methods = ["*"] }
-        "modelarmor.googleapis.com"         = { methods = ["*"] }
-        "agentregistry.googleapis.com"      = { methods = ["*"] }
-        "run.googleapis.com"                = { methods = ["*"] }
-        "compute.googleapis.com"            = { methods = ["*"] }
-        "dns.googleapis.com"                = { methods = ["*"] }
-        "certificatemanager.googleapis.com" = { methods = ["*"] }
-        "iap.googleapis.com"                = { methods = ["*"] }
-        "dlp.googleapis.com"                = { methods = ["*"] }
-        "cloudkms.googleapis.com"           = { methods = ["*"] }
-        "secretmanager.googleapis.com"      = { methods = ["*"] }
-        "iamcredentials.googleapis.com"     = { methods = ["*"] }
+        "cloudbuild.googleapis.com" = {
+          methods = ["*"]
+        }
       }
     }
   }
 }
 ```
-
-### Organization policy exception for Agent Gateway
-
-The Foundation enforces Domain Restricted Sharing (`constraints/iam.allowedPolicyMemberDomains`). The `agent_gateway` module grants the following roles to the Service Extensions service agent (`service-<TENANT_PROJECT_NUMBER>@gcp-sa-dep.iam.gserviceaccount.com`), which belongs to a Google-managed organization:
-
-- `roles/modelarmor.user`
-- `roles/modelarmor.calloutUser`
-- `roles/serviceusage.serviceUsageConsumer`
-
-Configure a project-level override of this constraint for the GenAI Agent service project (`genai_agent_project_id`) after the project is created and before you deploy `bu1-example-app`.
 
 ### Add the Mortgage Agent module
 
@@ -593,14 +712,14 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-1. Commit the changes described in [Configure the VPC Service Controls ingress rule](#configure-the-vpc-service-controls-ingress-rule) and push the `plan` branch of `gcp-org`:
+1. Commit the changes described in [Configure the VPC Service Controls rules](#configure-the-vpc-service-controls-rules) and push the `plan` branch of `gcp-org`:
 
   ```bash
   cd gcp-org
   git checkout plan || git checkout -b plan
 
   git add envs/shared/terraform.tfvars
-  git commit -m "feat: add VPC-SC ingress rule for GenAI project"
+  git commit -m "feat: add VPC-SC ingress and egress rules for GenAI project"
   git push origin plan
   ```
 
@@ -613,9 +732,33 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   cd ..
   ```
 
-1. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
+1. Temporarily override Domain Restricted Sharing (`constraints/iam.allowedPolicyMemberDomains`) on the GenAI Agent service project.
 
-1. Retrieve the ID of the application infrastructure pipeline project:
+   **Why this is required:** The Foundation enforces `constraints/iam.allowedPolicyMemberDomains` at the organization/folder level. When `enable_model_armor = true`, the `agent_gateway` module grants `roles/modelarmor.user`, `roles/modelarmor.calloutUser`, and `roles/serviceusage.serviceUsageConsumer` to the Google-managed Service Extensions service agent (`service-<TENANT_PROJECT_NUMBER>@gcp-sa-dep.iam.gserviceaccount.com`), which lives in a Google tenant project mapped to Customer ID `C02h8e9nw`. Without a temporary project-level override, Terraform fails with `FAILED_PRECONDITION`. Because organization policy constraints are not retroactive, the bindings remain active after you delete the override right after `bu1-example-app` finishes applying.
+
+   Apply the temporary project-level override using the `1-org` Terraform service account (which holds `roles/orgpolicy.policyAdmin`) and wait ~2 minutes for IAM propagation:
+
+  ```bash
+  export GENAI_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
+  export SEED_PROJECT_ID=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw seed_project_id)
+  export ORG_TERRAFORM_SA=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw organization_step_terraform_service_account_email)
+
+  cat <<EOF > drs-override.yaml
+  name: projects/${GENAI_PROJECT_ID}/policies/iam.allowedPolicyMemberDomains
+  spec:
+    inheritFromParent: true
+    rules:
+    - values:
+        allowedValues:
+        - is:C02h8e9nw
+  EOF
+
+  gcloud org-policies set-policy drs-override.yaml \
+    --impersonate-service-account="${ORG_TERRAFORM_SA}" \
+    --billing-project="${SEED_PROJECT_ID}"
+  ```
+
+1. Retrieve the ID of the application infrastructure pipeline project *(use `cicd_project_id` on Foundation v8 GitHub/GitLab deployments where `cloudbuild_project_id` is empty)*:
 
   ```bash
   terraform -chdir="gcp-projects/business_unit_1/shared" init
@@ -659,13 +802,23 @@ The following steps deploy the infrastructure through the Foundation CI/CD pipel
   git push --set-upstream origin plan
   ```
 
-1. Merge the changes to the `production` branch:
+1. Merge the changes to the `production` branch and wait for the apply build to succeed:
 
   ```bash
   git checkout production || git checkout -b production
   git merge plan
   git push origin production
   cd ..
+  ```
+
+1. If you used the temporary Domain Restricted Sharing override, delete it immediately now that the `bu1-example-app` apply has succeeded:
+
+  ```bash
+  gcloud org-policies delete iam.allowedPolicyMemberDomains \
+    --project="${GENAI_PROJECT_ID}" \
+    --impersonate-service-account="${ORG_TERRAFORM_SA}" \
+    --billing-project="${SEED_PROJECT_ID}"
+  rm -f drs-override.yaml
   ```
 
 1. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
@@ -691,7 +844,7 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-1. Make the changes described in [Configure the VPC Service Controls ingress rule](configure-the-vpc-service-controls-ingress-rule).
+1. Make the changes described in [Configure the VPC Service Controls rules](#configure-the-vpc-service-controls-rules).
 
 1. Apply the `shared` environment of `gcp-org`:
 
@@ -703,7 +856,31 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
-1. Configure the [organization policy exception for Agent Gateway](#organization-policy-exception-for-agent-gateway).
+1. Temporarily override Domain Restricted Sharing (`constraints/iam.allowedPolicyMemberDomains`) on the GenAI Agent service project.
+
+   **Why this is required:** The Foundation enforces `constraints/iam.allowedPolicyMemberDomains` at the organization/folder level. When `enable_model_armor = true`, the `agent_gateway` module grants `roles/modelarmor.user`, `roles/modelarmor.calloutUser`, and `roles/serviceusage.serviceUsageConsumer` to the Google-managed Service Extensions service agent (`service-<TENANT_PROJECT_NUMBER>@gcp-sa-dep.iam.gserviceaccount.com`), which lives in a Google tenant project mapped to Customer ID `C02h8e9nw`. Without a temporary project-level override, Terraform fails with `FAILED_PRECONDITION`. Because organization policy constraints are not retroactive, the bindings remain active after you delete the override right after `bu1-example-app` finishes applying.
+
+   Apply the temporary project-level override using the `1-org` Terraform service account (which holds `roles/orgpolicy.policyAdmin`) and wait ~2 minutes for IAM propagation:
+
+  ```bash
+  export GENAI_PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
+  export SEED_PROJECT_ID=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw seed_project_id)
+  export ORG_TERRAFORM_SA=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw organization_step_terraform_service_account_email)
+
+  cat <<EOF > drs-override.yaml
+  name: projects/${GENAI_PROJECT_ID}/policies/iam.allowedPolicyMemberDomains
+  spec:
+    inheritFromParent: true
+    rules:
+    - values:
+        allowedValues:
+        - is:C02h8e9nw
+  EOF
+
+  gcloud org-policies set-policy drs-override.yaml \
+    --impersonate-service-account="${ORG_TERRAFORM_SA}" \
+    --billing-project="${SEED_PROJECT_ID}"
+  ```
 
 1. Make the changes described in [Add the Mortgage Agent module](#add-the-mortgage-agent-module).
 
@@ -717,6 +894,16 @@ The following steps deploy the infrastructure without using Cloud Build. Run the
   cd ../../../
   ```
 
+1. If you used the temporary Domain Restricted Sharing override, delete it immediately now that the apply has succeeded:
+
+  ```bash
+  gcloud org-policies delete iam.allowedPolicyMemberDomains \
+    --project="${GENAI_PROJECT_ID}" \
+    --impersonate-service-account="${ORG_TERRAFORM_SA}" \
+    --billing-project="${SEED_PROJECT_ID}"
+  rm -f drs-override.yaml
+  ```
+
 1. Continue with the instructions in [Deploying the workload components](#deploying-the-workload-components).
 
 ## Deploying the workload components
@@ -725,13 +912,20 @@ The following steps apply to both deployment methods. Run all of them in the sam
 
 ### Retrieve the deployment outputs
 
-1. Run `terraform output` to get the values used by the workload deployment:
+1. Run `terraform output` to get the values used by the workload deployment and configure service account impersonation using the `bu1-example-app` Terraform service account (`sa-tf-bu1-example-app`). Under enforced VPC-SC, this ensures `gcloud`, `grant_agent_mcp_egress.sh`, and `deploy_agent.py` run with the least-privilege Foundation service account and an ADC quota project inside the perimeter:
 
   ```bash
+  export APP_INFRA_SA=$(terraform -chdir="gcp-projects/business_unit_1/shared" output -json terraform_service_accounts | jq -r '.["bu1-example-app"]')
+  export GOOGLE_IMPERSONATE_SERVICE_ACCOUNT="${APP_INFRA_SA}"
+  export CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT="${APP_INFRA_SA}"
+
   terraform -chdir="gcp-projects/business_unit_1/production" init
   export PROJECT_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_id)
   export PROJECT_NUMBER=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw genai_agent_project_number)
   export ORG_ID=$(terraform -chdir="gcp-projects/business_unit_1/production" output -raw org_id)
+
+  terraform -chdir="gcp-bootstrap/envs/shared" init
+  export WORKER_POOL=$(terraform -chdir="gcp-bootstrap/envs/shared" output -raw cloud_build_private_worker_pool_id)
 
   terraform -chdir="bu1-example-app/business_unit_1/production" init
   export REGION=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw region)
@@ -740,16 +934,23 @@ The following steps apply to both deployment methods. Run all of them in the sam
   export BUCKET_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw cloudbuild_bucket)
   export REPOSITORY_ID=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw artifact_registry_repository_id)
   export MCP_BUILDER_SA_NAME=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_builder_service_account_name)
+  export MCP_INTERNAL_DNS_DOMAIN=$(terraform -chdir="bu1-example-app/business_unit_1/production" output -raw mcp_internal_dns_domain)
 
+  # Point local ADC quota project inside the VPC-SC perimeter for deploy_agent.py
+  gcloud auth application-default set-quota-project "${PROJECT_ID}"
+
+  echo "app infra SA = ${APP_INFRA_SA}"
   echo "project ID = ${PROJECT_ID}"
   echo "project number = ${PROJECT_NUMBER}"
   echo "organization ID = ${ORG_ID}"
+  echo "worker pool = ${WORKER_POOL}"
   echo "region = ${REGION}"
   echo "MCP invoker service account = ${MCP_INVOKER_SA}"
   echo "agent gateway ID = ${AGENT_GATEWAY_ID}"
   echo "bucket name = ${BUCKET_NAME}"
   echo "repository ID = ${REPOSITORY_ID}"
   echo "MCP builder service account = ${MCP_BUILDER_SA_NAME}"
+  echo "MCP internal DNS domain = ${MCP_INTERNAL_DNS_DOMAIN}"
   ```
 
 1. Navigate to the Mortgage Agent directory. Run the remaining steps of this section from there.
@@ -762,13 +963,14 @@ The following steps apply to both deployment methods. Run all of them in the sam
 
 Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServiceAccounts`, and least-privilege controls prevent the use of the default Compute Engine and Cloud Build service accounts. Terraform already creates a dedicated `sa-mcp-builder` service account with least-privilege permissions (`roles/logging.logWriter`, `roles/artifactregistry.writer`, and staging bucket access).
 
-1. Build and push all three MCP container images in a single Cloud Build run using `cloudbuild.yaml`:
+1. Build and push all three MCP container images in a single Cloud Build run using `cloudbuild.yaml` and the Foundation's Cloud Build Private Worker Pool (`--worker-pool` is required under enforced VPC-SC so the build does not run in Cloud Build's default public pool outside the perimeter):
 
   ```bash
   gcloud builds submit . \
     --config=cloudbuild.yaml \
     --region="${REGION}" \
     --project="${PROJECT_ID}" \
+    --worker-pool="${WORKER_POOL}" \
     --gcs-source-staging-dir="gs://${BUCKET_NAME}/source" \
     --gcs-log-dir="gs://${BUCKET_NAME}/logs" \
     --service-account="${MCP_BUILDER_SA_NAME}" \
@@ -826,7 +1028,9 @@ Foundation organization policies, such as `iam.automaticIamGrantsForDefaultServi
   cd ../../
   ```
 
-   **Note:** Do not specify `--network-attachment` together with `--agent-gateway`. Agent Runtime rejects configurations that set both `psc_interface_config` and `agent_gateway_config` (`INVALID_ARGUMENT`). Agent Gateway manages the private egress connectivity to the MCP servers.
+   **Note:**
+   - Do not specify `--network-attachment` together with `--agent-gateway`. Agent Runtime rejects configurations that set both `psc_interface_config` and `agent_gateway_config` (`INVALID_ARGUMENT`). Agent Gateway manages the private egress connectivity to the MCP servers.
+   - `deploy_agent.py` automatically runs `grant_agent_mcp_egress.sh` after creating the Agent Engine and requires `ORG_ID`, `PROJECT_NUMBER`, `MCP_INTERNAL_DNS_DOMAIN`, and `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT` to be exported in your current shell session (set in [Retrieve the deployment outputs](#retrieve-the-deployment-outputs)). If you opened a new terminal, re-export them before running `deploy_agent.py` or `./scripts/grant_agent_mcp_egress.sh`.
 
 1. Export the numeric agent ID shown in the output of the previous step:
 
