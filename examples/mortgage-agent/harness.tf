@@ -13,19 +13,10 @@
 # limitations under the License.
 
 locals {
-  bucket_name = format("%s-%s", "tfstate", random_id.project_id_suffix.hex)
+  bucket_name = format("%s-%s-%s", var.project_id, "tfstate", random_id.project_id_suffix.hex)
 
-  kms_key_name            = "${var.project_id}-mortgage-key-${random_id.project_id_suffix.hex}"
+  kms_key_name            = "${var.project_id}-${var.name_prefix}-key-${random_id.project_id_suffix.hex}"
   terraform_state_kms_key = module.kms.keys[local.kms_key_name]
-
-  terraform_sa_project_roles = [
-    "roles/storage.admin",
-    "roles/cloudkms.admin",
-    "roles/serviceusage.serviceUsageConsumer",
-    "roles/cloudbuild.builds.editor",
-    "roles/run.admin",
-    "roles/artifactregistry.writer",
-  ]
 }
 
 resource "random_id" "project_id_suffix" {
@@ -152,9 +143,9 @@ module "kms" {
 
   project_id          = var.project_id
   location            = var.default_region
-  keyring             = "${var.project_id}-mortgage-keyring-${random_id.project_id_suffix.hex}"
+  keyring             = "${var.project_id}-${var.name_prefix}-keyring-${random_id.project_id_suffix.hex}"
   keys                = [local.kms_key_name]
-  key_rotation_period = "7776000s"
+  key_rotation_period = var.kms_key_rotation_period
 
   prevent_destroy = var.kms_prevent_destroy
 }
@@ -199,18 +190,4 @@ resource "google_storage_bucket" "terraform_state" {
   }
 
   depends_on = [google_kms_crypto_key_iam_member.terraform_state_gcs_kms]
-}
-
-resource "google_project_iam_member" "project_roles" {
-  for_each = toset(local.terraform_sa_project_roles)
-
-  project = var.project_id
-  role    = each.value
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
-
-resource "google_project_iam_member" "mcp_sa_impersonate" {
-  project = var.project_id
-  role    = "roles/iam.serviceAccountUser"
-  member  = "serviceAccount:${var.terraform_service_account}"
 }

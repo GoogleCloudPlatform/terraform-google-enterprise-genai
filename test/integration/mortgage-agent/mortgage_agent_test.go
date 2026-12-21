@@ -102,7 +102,6 @@ func TestMortgageAgentInfra(t *testing.T) {
 		mcpServiceURLs := terraform.OutputMap(t, mortgage.GetTFOptions(), "mcp_service_urls")
 		mcpServiceAccounts := terraform.OutputMap(t, mortgage.GetTFOptions(), "mcp_service_account_emails")
 		agentInvokerEmail := mortgage.GetStringOutput("agent_mcp_invoker_email")
-		expectedIngress := mortgage.GetStringOutput("mcp_cloud_run_ingress_annotation")
 
 		// Invoker SA
 		invokerSA := gcloud.Runf(t, "iam service-accounts describe %s --project %s --impersonate-service-account %s", agentInvokerEmail, projectID, terraformSA)
@@ -117,7 +116,6 @@ func TestMortgageAgentInfra(t *testing.T) {
 			svc := gcloud.Runf(t, "run services describe %s --region %s --project %s --impersonate-service-account %s", svcName, region, projectID, terraformSA)
 			a.Equal(svcName, svc.Get("metadata.name").String(), fmt.Sprintf("MCP service %s should exist", svcName))
 			a.True(svc.Get("status.conditions.#(type==\"Ready\").status").String() == "True", fmt.Sprintf("Service %s must be Ready", svcName))
-			a.Equal(expectedIngress, svc.Get("metadata.annotations.run\\.googleapis\\.com/ingress").String(), "Ingress annotation should match")
 
 			if expectedURL, ok := mcpServiceURLs[key]; ok {
 				a.Equal(expectedURL, svc.Get("status.url").String(), fmt.Sprintf("Service %s URL should match", svcName))

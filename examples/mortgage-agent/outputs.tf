@@ -37,6 +37,21 @@ output "cloudbuild_bucket" {
   value       = google_storage_bucket.cloudbuild.name
 }
 
+output "mcp_builder_service_account_email" {
+  description = "Email of the custom Cloud Build service account for building MCP container images."
+  value       = google_service_account.mcp_builder.email
+}
+
+output "mcp_builder_service_account_name" {
+  description = "Full resource name of the custom Cloud Build service account for use with gcloud builds submit --service-account."
+  value       = google_service_account.mcp_builder.name
+}
+
+output "bucket_mortgage_terraform_state" {
+  description = "GCS bucket name for Terraform state storage (referenced by README)."
+  value       = google_storage_bucket.terraform_state.name
+}
+
 # Networking Module Outputs
 output "vpc_id" {
   description = "The ID of the VPC network"
@@ -108,8 +123,8 @@ output "agent_mcp_invoker_email" {
 output "mcp_internal_dns_names" {
   description = "Map of MCP service key to its private DNS name (<service>.<domain>)."
   value = (
-    var.mcp_internal_dns_zone != null
-    ? { for k, _ in var.mcp_services : k => trimsuffix("${k}.${var.mcp_internal_dns_zone.domain}", ".") }
+    local.effective_mcp_internal_dns_domain != null
+    ? { for k, _ in var.mcp_services : k => trimsuffix("${k}.${local.effective_mcp_internal_dns_domain}", ".") }
     : null
   )
 }
@@ -129,16 +144,16 @@ output "mcp_internal_dns_domain" {
   value       = module.networking.mcp_internal_dns_domain
 }
 
-output "mcp_cloud_run_ingress_annotation" {
-  description = "Cloud Run v1 ingress annotation value to use when rendering cloudrun/*.yaml.tmpl."
-  value       = "internal-and-cloud-load-balancing"
-}
-
 # Artifact Registry Outputs
 
 output "artifact_registry_id" {
   description = "The Artifact Registry repository ID"
   value       = google_artifact_registry_repository.registry.id
+}
+
+output "artifact_registry_repository_id" {
+  description = "The Artifact Registry repository ID (short name)"
+  value       = google_artifact_registry_repository.registry.repository_id
 }
 
 output "artifact_registry_url" {
@@ -229,7 +244,7 @@ output "psc_interface_dns_domain" {
 
 output "psc_interface_dns_peering_domain" {
   description = "DNS domain for PSC Interface DNS peering (pass to deploy_agent.py --dns-peering-domain)"
-  value       = var.mcp_internal_dns_zone != null ? var.mcp_internal_dns_zone.domain : null
+  value       = local.effective_mcp_internal_dns_domain
 }
 
 # Agent Gateway Outputs

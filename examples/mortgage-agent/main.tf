@@ -20,11 +20,42 @@ locals {
     : null
   )
 
-  mcp_internal_dns_domain_or_null = (
+  # Derives the effective domain for MCP private DNS resolution and routing:
+  # Automatically prepends var.public_ca_mcp_subdomain to base_domain (or dns_zone_domain in public_ca mode),
+  # guaranteeing consistent naming across Certificate Manager, Cloud DNS, ALB, and Agent Gateway
+  # without room for human error in prefix typing.
+  effective_mcp_internal_dns_domain = (
     var.mcp_internal_dns_zone != null
-    ? var.mcp_internal_dns_zone.domain
+    ? (
+      var.tls_mode == "public_ca" && var.dns_zone_domain != null
+      ? "${var.public_ca_mcp_subdomain}.${var.dns_zone_domain}"
+      : (
+        try(var.mcp_internal_dns_zone.base_domain, null) != null
+        ? "${var.public_ca_mcp_subdomain}.${var.mcp_internal_dns_zone.base_domain}"
+        : (
+          try(var.mcp_internal_dns_zone.domain, null) != null
+          ? (
+            startswith(var.mcp_internal_dns_zone.domain, "${var.public_ca_mcp_subdomain}.")
+            ? var.mcp_internal_dns_zone.domain
+            : "${var.public_ca_mcp_subdomain}.${replace(var.mcp_internal_dns_zone.domain, "/^[^.]+[.]/", "")}"
+          )
+          : "${var.public_ca_mcp_subdomain}.mortgage.internal."
+        )
+      )
+    )
     : null
   )
+
+  effective_mcp_internal_dns_zone = (
+    var.mcp_internal_dns_zone != null
+    ? {
+      name   = var.mcp_internal_dns_zone.name
+      domain = local.effective_mcp_internal_dns_domain
+    }
+    : null
+  )
+
+  mcp_internal_dns_domain_or_null = local.effective_mcp_internal_dns_domain
 
   _agent_gateway_dns_peering_domains = distinct(compact(concat(
     local.mcp_internal_dns_domain_or_null != null ? [local.mcp_internal_dns_domain_or_null] : [],
@@ -44,7 +75,7 @@ locals {
 
 module "agent_observability" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/observability"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id       = var.project_id
   enable_logs_sink = var.enable_logs_sink
@@ -54,7 +85,7 @@ module "agent_observability" {
 
 module "networking" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/networking"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id  = var.project_id
   region      = var.default_region
@@ -66,7 +97,7 @@ module "networking" {
   proxy_subnet_cidr   = var.proxy_subnet_cidr
   psc_subnet_cidr     = var.psc_subnet_cidr
 
-  mcp_internal_dns_zone = var.mcp_internal_dns_zone
+  mcp_internal_dns_zone = local.effective_mcp_internal_dns_zone
 
   psc_interface_subnet_cidr = var.psc_interface_subnet_cidr
 
@@ -144,21 +175,80 @@ resource "google_storage_bucket_iam_member" "cloudbuild_service_agent" {
   depends_on = [time_sleep.wait_enable_apis]
 }
 
+resource "google_project_iam_member" "cloudbuild_service_agent_role" {
+  project = var.project_id
+  role    = "roles/cloudbuild.serviceAgent"
+  member  = "serviceAccount:service-${var.project_number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_service_account" "mcp_builder" {
+  project      = var.project_id
+  account_id   = "sa-mcp-builder"
+  display_name = "Cloud Build Custom SA for MCPs"
+  description  = "Custom service account used by Cloud Build to build MCP container images"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_project_iam_member" "mcp_builder_project_roles" {
+  for_each = toset([
+    "roles/logging.logWriter",
+    "roles/artifactregistry.writer",
+    "roles/serviceusage.serviceUsageConsumer",
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.mcp_builder.email}"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_storage_bucket_iam_member" "mcp_builder_bucket_roles" {
+  for_each = toset([
+    "roles/storage.objectUser",
+    "roles/storage.legacyBucketReader",
+  ])
+
+  bucket = google_storage_bucket.cloudbuild.name
+  role   = each.value
+  member = "serviceAccount:${google_service_account.mcp_builder.email}"
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
+resource "google_service_account_iam_member" "mcp_builder_sa_users" {
+  for_each = toset([
+    "serviceAccount:service-${var.project_number}@gcp-sa-cloudbuild.iam.gserviceaccount.com",
+    "serviceAccount:${var.terraform_service_account}",
+  ])
+
+  service_account_id = google_service_account.mcp_builder.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = each.value
+
+  depends_on = [time_sleep.wait_enable_apis]
+}
+
 # ==============================================================================
 # CERTIFICATES & DNS
 # ==============================================================================
 
 module "certificates" {
-  count   = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/certificates"
-  version = "0.12.0"
+  version = "1.0.0"
+  count   = local.provided_mcp_ssl_certificate_id == null ? 1 : 0
 
-  project_id      = var.project_id
-  region          = var.default_region
-  name_prefix     = var.name_prefix
-  tls_mode        = var.tls_mode
-  dns_zone_domain = var.tls_mode == "public_ca" ? var.dns_zone_domain : null
-  mcp_dns_names   = var.mcp_dns_names
+  project_id                   = var.project_id
+  region                       = var.default_region
+  name_prefix                  = var.name_prefix
+  tls_mode                     = var.tls_mode
+  dns_zone_domain              = var.tls_mode == "public_ca" ? var.dns_zone_domain : null
+  mcp_dns_names                = var.mcp_dns_names
+  public_ca_mcp_subdomain      = var.public_ca_mcp_subdomain
+  public_ca_internal_subdomain = var.public_ca_internal_subdomain
 
   depends_on = [time_sleep.wait_enable_apis]
 }
@@ -166,7 +256,7 @@ module "certificates" {
 module "dns" {
   count   = var.tls_mode == "public_ca" && local.provided_mcp_ssl_certificate_id == null && var.dns_zone_domain != null ? 1 : 0
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/dns"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id      = var.project_id
   dns_zone_domain = var.dns_zone_domain
@@ -181,7 +271,7 @@ module "dns" {
 module "model_armor" {
   count   = var.enable_model_armor ? 1 : 0
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/model_armor"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id = var.project_id
   region     = var.default_region
@@ -189,8 +279,6 @@ module "model_armor" {
   enable_model_armor   = var.enable_model_armor
   request_template_id  = var.model_armor_request_template_id
   response_template_id = var.model_armor_response_template_id
-
-  terraform_service_account = var.terraform_service_account
 
   rai_filters = var.model_armor_rai_filters
 
@@ -213,20 +301,19 @@ module "model_armor" {
 
 module "agent_engine" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_engine"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id     = var.project_id
   project_number = var.project_number
 
-  org_id                    = var.org_id
-  terraform_service_account = var.terraform_service_account
+  org_id = var.org_id
 
   depends_on = [time_sleep.wait_enable_apis]
 }
 
 module "mcp_services" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/mcp_cloud_run"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id              = var.project_id
   project_number          = var.project_number
@@ -249,14 +336,14 @@ resource "google_compute_address" "mcp_lb_in_agent_gw_subnet" {
 
 module "mcp_internal_lb" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/mcp_internal_lb"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id         = var.project_id
   region             = var.default_region
   name_prefix        = var.name_prefix
   network_self_link  = module.networking.network_self_link
   subnet_self_link   = module.networking.subnet_self_link
-  dns_domain         = var.mcp_internal_dns_zone.domain
+  dns_domain         = local.effective_mcp_internal_dns_domain
   protocol           = var.mcp_lb_protocol
   ssl_certificate_id = local.provided_mcp_ssl_certificate_id != null ? local.provided_mcp_ssl_certificate_id : module.certificates[0].ssl_certificate_id
 
@@ -275,7 +362,7 @@ module "mcp_internal_lb" {
 
 module "agent_gateway" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_gateway"
-  version = "0.12.0"
+  version = "1.0.0"
 
   providers = {
     google      = google
@@ -297,9 +384,9 @@ module "agent_gateway" {
   model_armor_request_template_id  = var.enable_model_armor ? module.model_armor[0].request_template_id : null
   model_armor_response_template_id = var.enable_model_armor ? module.model_armor[0].response_template_id : null
 
-  model_armor_authz_hosts = var.enable_model_armor && var.mcp_internal_dns_zone != null ? [
+  model_armor_authz_hosts = var.enable_model_armor && local.effective_mcp_internal_dns_domain != null ? [
     for svc in keys(var.mcp_services) :
-    "${svc}.${trimsuffix(var.mcp_internal_dns_zone.domain, ".")}"
+    "${svc}.${trimsuffix(local.effective_mcp_internal_dns_domain, ".")}"
   ] : []
 
   authz_extension_fail_open = var.agent_gateway_authz_fail_open
@@ -318,25 +405,14 @@ resource "google_dns_record_set" "mcp_service" {
   managed_zone = module.networking.mcp_internal_dns_zone_name
   name         = "${each.key}.${module.networking.mcp_internal_dns_domain}"
   type         = "A"
-  ttl          = 60
+  ttl          = var.mcp_dns_record_ttl
   rrdatas      = [module.mcp_internal_lb.ip_address]
 }
 
-resource "google_project_iam_member" "discoveryengine_admin" {
-  project = var.project_id
-  role    = "roles/discoveryengine.admin"
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
-
-resource "google_project_iam_member" "run_admin" {
-  project = var.project_id
-  role    = "roles/run.admin"
-  member  = "serviceAccount:${var.terraform_service_account}"
-}
 
 module "agent_registry_endpoints" {
   source  = "GoogleCloudPlatform/enterprise-genai/google//modules/agent_registry"
-  version = "0.12.0"
+  version = "1.0.0"
 
   project_id = var.project_id
   location   = var.default_region
