@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
-
 output "agent_identity_principal" {
   description = "The Agent Identity principalSet for all Agent Engine agents in this project"
   value       = "principalSet://agents.global.org-${var.org_id}.system.id.goog/attribute.platformContainer/aiplatform/projects/${var.project_number}"
