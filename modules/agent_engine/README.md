@@ -8,10 +8,17 @@ This module configures [Vertex AI Agent Engine](https://cloud.google.com/vertex-
 - Dedicated Agent MCP invoker service account (`agent-mcp-invoker`) used by agents to mint OIDC ID tokens when invoking Model Context Protocol (MCP) Cloud Run services (`google_service_account`)
 - Service Account Token Creator IAM binding (`roles/iam.serviceAccountTokenCreator`) allowing the Agent Identity `principalSet` to impersonate the Agent MCP invoker service account (`google_service_account_iam_member`)
 
+## Security considerations
+
+By default, `agent_identity_roles` grants project-level roles (including `roles/aiplatform.user` and `roles/aiplatform.expressUser`) to the project-wide Agent Identity `principalSet`. With this default configuration, **every agent in the project can call models directly**.
+
+To restrict access per agent, use [IAM deny policies](https://cloud.google.com/iam/docs/deny-overview) to deny specific permissions for individual agent identities (or override `agent_identity_roles` to narrow the project-wide baseline roles).
+
 ## References
 
 - [Vertex AI Agent Engine overview](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/overview)
 - [Agent Identity in Vertex AI Agent Engine](https://cloud.google.com/agent-builder/agent-engine/agent-identity)
+- [IAM deny policies](https://cloud.google.com/iam/docs/deny-overview)
 
 ## Usage
 
