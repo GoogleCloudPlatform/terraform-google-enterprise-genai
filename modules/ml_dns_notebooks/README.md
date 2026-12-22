@@ -1,10 +1,35 @@
-# Machine Learning Cloud DNS Notebooks Service Endpoints module
+# Machine Learning Cloud DNS Notebooks Service Endpoints
 
-Configures the service endpoints to use a custom Private Service Connect IP.
+This module configures [Cloud DNS](https://cloud.google.com/dns/docs/overview) private zones for Vertex AI Workbench Notebooks service endpoints to resolve to a custom Private Service Connect (PSC) IP address.
+
+## DNS zones configured in this module
 
 - `*.notebooks.cloud.google.com`
 - `*.notebooks.googleusercontent.com`
 - `*.kernels.googleusercontent.com`
+
+## References
+
+- [Private Service Connect for Google APIs](https://cloud.google.com/vpc/docs/private-service-connect-endpoints-overview)
+- [Cloud DNS private zones](https://cloud.google.com/dns/docs/zones/zones-overview#private_zones)
+
+## Usage
+
+```hcl
+module "ml_dns_notebooks" {
+  source = "../../modules/ml_dns_notebooks"
+
+  project_id                         = "<PROJECT-ID>"
+  private_service_connect_ip         = "10.0.0.2"
+  private_visibility_config_networks = [module.networking.network_self_link]
+
+  zone_names = {
+    notebooks_googleusercontent_zone = "notebooks-googleusercontent"
+    kernels_googleusercontent_zone   = "kernels-googleusercontent"
+    notebooks_cloudgoogle_zone       = "notebooks-cloudgoogle"
+  }
+}
+```
 
 <!-- BEGINNING OF PRE-COMMIT-TERRAFORM DOCS HOOK -->
 ## Inputs
