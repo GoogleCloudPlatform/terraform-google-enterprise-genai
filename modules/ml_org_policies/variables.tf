@@ -127,14 +127,3 @@ variable "allowed_vertex_access_modes" {
   type        = list(string)
   default     = ["single-user", "service-account"]
 }
-
-variable "allowed_models" {
-  description = <<EOT
-  Restrict allowed Vertex AI Foundation Models and actions Organization Policy (constraints/vertexai.allowedModels).
-  Defines the list of allowed models and actions (predict, deploy, tune) from Model Garden.
-  Entries must follow the format: 'publishers/{publisher_id}/models/{model_id}:{action}' (e.g. 'publishers/google/models/gemini-2.0-flash:predict').
-  If left empty (default), no model restrictions are enforced.
-  EOT
-  type        = list(string)
-  default     = []
-}

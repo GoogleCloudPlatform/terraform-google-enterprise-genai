@@ -266,18 +266,3 @@ module "restrict_vertex_notebook_vpc_networks" {
   allow             = local.allowed_vertex_vpc_networks
   constraint        = "constraints/ainotebooks.restrictVpcNetworks"
 }
-
-module "vertexai_allowed_models" {
-  #Restrict allowed Vertex AI Foundation Models and actions
-  source  = "terraform-google-modules/org-policy/google"
-  version = "~> 7.0"
-  count   = length(var.allowed_models) > 0 ? 1 : 0
-
-  organization_id   = var.org_id
-  folder_id         = var.folder_id
-  policy_for        = local.policy_for
-  policy_type       = "list"
-  allow_list_length = length(var.allowed_models)
-  allow             = var.allowed_models
-  constraint        = "constraints/vertexai.allowedModels"
-}
