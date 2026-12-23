@@ -13,7 +13,7 @@ This module configures [Model Armor](https://cloud.google.com/security-command-c
 
 - [Model Armor overview](https://cloud.google.com/security-command-center/docs/model-armor-overview)
 - [Model Armor templates](https://cloud.google.com/security-command-center/docs/manage-model-armor-templates)
-- [Model Armor floor settings](https://cloud.google.com/security-command-center/docs/model-armor-floor-settings)
+- [Model Armor floor settings](https://docs.cloud.google.com/model-armor/configure-floor-settings)
 - [Sensitive Data Protection (DLP) overview](https://cloud.google.com/sensitive-data-protection/docs)
 
 ## Usage

@@ -21,11 +21,60 @@ locals {
   agent_identity_principal = "principalSet://agents.global.org-${var.org_id}.system.id.goog/attribute.platformContainer/aiplatform/projects/${var.project_number}"
 }
 
-resource "google_project_iam_member" "dataflow_sa" {
+resource "google_project_iam_member" "agent_identity_roles" {
   for_each = toset(var.agent_identity_roles)
   project  = var.project_id
   role     = each.key
   member   = local.agent_identity_principal
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_service_usage
+  to   = google_project_iam_member.agent_identity_roles["roles/serviceusage.serviceUsageConsumer"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_browser
+  to   = google_project_iam_member.agent_identity_roles["roles/browser"]
+}
+moved {
+  from = google_project_iam_member.agent_identity_express_user
+  to   = google_project_iam_member.agent_identity_roles["roles/aiplatform.expressUser"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_aiplatform_user
+  to   = google_project_iam_member.agent_identity_roles["roles/aiplatform.user"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_api_registry_viewer
+  to   = google_project_iam_member.agent_identity_roles["roles/cloudapiregistry.viewer"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_agent_registry_viewer
+  to   = google_project_iam_member.agent_identity_roles["roles/agentregistry.viewer"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_log_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/logging.logWriter"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_metric_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/monitoring.metricWriter"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_trace_agent
+  to   = google_project_iam_member.agent_identity_roles["roles/cloudtrace.agent"]
+}
+
+moved {
+  from = google_project_iam_member.agent_identity_telemetry_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/telemetry.writer"]
 }
 
 # =============================================================================

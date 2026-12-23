@@ -10,7 +10,7 @@ This module configures [Cloud DNS](https://cloud.google.com/dns/docs/overview) p
 
 ## References
 
-- [Private Service Connect for Google APIs](https://cloud.google.com/vpc/docs/private-service-connect-endpoints-overview)
+- [Private Service Connect for Google APIs](https://cloud.google.com/vpc/docs/configure-private-service-connect-apis)
 - [Cloud DNS private zones](https://cloud.google.com/dns/docs/zones/zones-overview#private_zones)
 
 ## Usage

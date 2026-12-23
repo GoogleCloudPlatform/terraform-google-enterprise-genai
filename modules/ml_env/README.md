@@ -15,7 +15,7 @@ This module configures a dedicated Machine Learning project environment with Ver
 
 - [Vertex AI documentation](https://cloud.google.com/vertex-ai/docs)
 - [Secret Manager CMEK encryption](https://cloud.google.com/secret-manager/docs/cmek)
-- [Cloud KMS overview](https://cloud.google.com/kms/docs/overview)
+- [Cloud KMS overview](https://cloud.google.com/kms/docs)
 
 ## Usage
 

@@ -13,7 +13,7 @@ This module provisions a [Service Catalog](https://cloud.google.com/service-cata
 ## References
 
 - [Service Catalog overview](https://cloud.google.com/service-catalog/docs/overview)
-- [Managing Terraform configurations in Service Catalog](https://cloud.google.com/service-catalog/docs/create-terraform-solution)
+- [Managing Terraform configurations in Service Catalog](https://cloud.google.com/service-catalog/docs/terraform-configuration)
 - [Cloud Build triggers](https://cloud.google.com/build/docs/triggers)
 
 ## Usage
