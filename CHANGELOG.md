@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* make agent identity IAM roles configurable and add module READMEs ([#211](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/issues/211)) ([b4e8188](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/commit/b4e81885d55f851d96ce5c2b67f7657d1232493f))
+
 ## [1.0.0](https://github.com/GoogleCloudPlatform/terraform-google-enterprise-genai/compare/v0.12.0...v1.0.0) (2026-12-18)
 
 
