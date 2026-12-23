@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
-
 variable "project_id" {
   description = "GCP project ID"
   type        = string
@@ -27,4 +25,21 @@ variable "project_number" {
 variable "org_id" {
   description = "GCP organization ID (numeric). Required for Agent Identity IAM bindings."
   type        = string
+}
+
+variable "agent_identity_roles" {
+  description = "Roles granted to every agent identity in the project (project-wide principal set)."
+  type        = list(string)
+  default = [
+    "roles/serviceusage.serviceUsageConsumer",
+    "roles/browser",
+    "roles/aiplatform.expressUser",
+    "roles/aiplatform.user",
+    "roles/cloudapiregistry.viewer",
+    "roles/agentregistry.viewer",
+    "roles/logging.logWriter",
+    "roles/monitoring.metricWriter",
+    "roles/cloudtrace.agent",
+    "roles/telemetry.writer",
+  ]
 }

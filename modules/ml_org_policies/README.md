@@ -20,6 +20,7 @@ This module configure [Organization Policies](https://cloud.google.com/resource-
 - Define access mode for Vertex AI Workbench notebooks and instances (`constraints/ainotebooks.accessMode`)
 - Restrict environment options on new Vertex AI Workbench notebooks and instances (`constraints/ainotebooks.environmentOptions`)
 - Restrict VPC networks on new Vertex AI Workbench instances (`constraints/ainotebooks.restrictVpcNetworks`)
+- Restrict allowed Vertex AI Foundation Models and actions (`constraints/vertexai.allowedModels`)
 
 ## References
 

@@ -21,66 +21,60 @@ locals {
   agent_identity_principal = "principalSet://agents.global.org-${var.org_id}.system.id.goog/attribute.platformContainer/aiplatform/projects/${var.project_number}"
 }
 
-resource "google_project_iam_member" "agent_identity_service_usage" {
-  project = var.project_id
-  role    = "roles/serviceusage.serviceUsageConsumer"
-  member  = local.agent_identity_principal
+resource "google_project_iam_member" "agent_identity_roles" {
+  for_each = toset(var.agent_identity_roles)
+  project  = var.project_id
+  role     = each.key
+  member   = local.agent_identity_principal
 }
 
-resource "google_project_iam_member" "agent_identity_browser" {
-  project = var.project_id
-  role    = "roles/browser"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_service_usage
+  to   = google_project_iam_member.agent_identity_roles["roles/serviceusage.serviceUsageConsumer"]
 }
 
-resource "google_project_iam_member" "agent_identity_express_user" {
-  project = var.project_id
-  role    = "roles/aiplatform.expressUser"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_browser
+  to   = google_project_iam_member.agent_identity_roles["roles/browser"]
+}
+moved {
+  from = google_project_iam_member.agent_identity_express_user
+  to   = google_project_iam_member.agent_identity_roles["roles/aiplatform.expressUser"]
 }
 
-resource "google_project_iam_member" "agent_identity_aiplatform_user" {
-  project = var.project_id
-  role    = "roles/aiplatform.user"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_aiplatform_user
+  to   = google_project_iam_member.agent_identity_roles["roles/aiplatform.user"]
 }
 
-resource "google_project_iam_member" "agent_identity_api_registry_viewer" {
-  project = var.project_id
-  role    = "roles/cloudapiregistry.viewer"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_api_registry_viewer
+  to   = google_project_iam_member.agent_identity_roles["roles/cloudapiregistry.viewer"]
 }
 
-# Required for the agent to call agentregistry.googleapis.com mcpServers.list
-# during startup discovery. Without this, list_mcp_servers() returns 403.
-resource "google_project_iam_member" "agent_identity_agent_registry_viewer" {
-  project = var.project_id
-  role    = "roles/agentregistry.viewer"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_agent_registry_viewer
+  to   = google_project_iam_member.agent_identity_roles["roles/agentregistry.viewer"]
 }
 
-resource "google_project_iam_member" "agent_identity_log_writer" {
-  project = var.project_id
-  role    = "roles/logging.logWriter"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_log_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/logging.logWriter"]
 }
 
-resource "google_project_iam_member" "agent_identity_metric_writer" {
-  project = var.project_id
-  role    = "roles/monitoring.metricWriter"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_metric_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/monitoring.metricWriter"]
 }
 
-resource "google_project_iam_member" "agent_identity_trace_agent" {
-  project = var.project_id
-  role    = "roles/cloudtrace.agent"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_trace_agent
+  to   = google_project_iam_member.agent_identity_roles["roles/cloudtrace.agent"]
 }
 
-resource "google_project_iam_member" "agent_identity_telemetry_writer" {
-  project = var.project_id
-  role    = "roles/telemetry.writer"
-  member  = local.agent_identity_principal
+moved {
+  from = google_project_iam_member.agent_identity_telemetry_writer
+  to   = google_project_iam_member.agent_identity_roles["roles/telemetry.writer"]
 }
 
 # =============================================================================
