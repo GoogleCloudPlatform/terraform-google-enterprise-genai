@@ -374,6 +374,10 @@ module "ml_organization_policies" {
     "ainotebooks-container/us-docker.pkg.dev/deeplearning-platform-release/gcr.io/tf2-gpu.2-12.py310"
   ]
 
+  allowed_models = [
+    "publishers/google/models/gemini-3.5-flash-lite:predict"
+  ]
+
   restricted_services = [
     "alloydb.googleapis.com"
   ]

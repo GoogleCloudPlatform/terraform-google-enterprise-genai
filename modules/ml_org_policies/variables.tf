@@ -127,3 +127,22 @@ variable "allowed_vertex_access_modes" {
   type        = list(string)
   default     = ["single-user", "service-account"]
 }
+
+variable "allowed_models" {
+  description = <<EOT
+  Restrict allowed Vertex AI Foundation Models and actions Organization Policy (constraints/vertexai.allowedModels).
+  Defines the list of allowed models and actions (predict, deploy, tune) from Model Garden.
+  Entries must follow the format: 'publishers/{publisher_id}/models/{model_id}:{action}' (e.g. 'publishers/google/models/gemini-3.5-flash-lite:predict').
+  If left empty (default), no model restrictions are enforced.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = length([
+      for model in var.allowed_models : model
+      if can(regex("^publishers/[a-z0-9._-]+/models/[a-z0-9._@-]+:(predict|deploy|tune)$", model))
+    ]) == length(var.allowed_models)
+    error_message = "Each entry in allowed_models must be lowercase and follow the format 'publishers/{publisher_id}/models/{model_id}:{action}', where action is one of: predict, deploy, or tune (e.g. 'publishers/google/models/gemini-3.5-flash-lite:predict')."
+  }
+}
